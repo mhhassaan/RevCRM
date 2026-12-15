@@ -1,0 +1,47 @@
+import { Body, Controller, Get, HttpCode, Post, Res } from '@nestjs/common';
+import { ApiBearerAuth, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Response } from 'express';
+import { AuthService } from './auth.service';
+import { LoginDto } from './dto/login.dto';
+import { AUTH_COOKIE } from './jwt.strategy';
+import { Public } from '../common/decorators/public.decorator';
+import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
+
+const cookieOptions = {
+  httpOnly: true,
+  sameSite: 'lax' as const,
+  secure: process.env.NODE_ENV === 'production',
+  path: '/',
+};
+const EIGHT_HOURS_MS = 8 * 60 * 60 * 1000; // keep in sync with JWT_EXPIRES_IN default
+
+@ApiTags('auth')
+@Controller('auth')
+export class AuthController {
+  constructor(private auth: AuthService) {}
+
+  @Public()
+  @Post('login')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Log in; sets the httpOnly access_token cookie' })
+  async login(@Body() dto: LoginDto, @Res({ passthrough: true }) res: Response) {
+    const { token, user } = await this.auth.login(dto.email, dto.password);
+    res.cookie(AUTH_COOKIE, token, { ...cookieOptions, maxAge: EIGHT_HOURS_MS });
+    return user;
+  }
+
+  @Public()
+  @Post('logout')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Clear the auth cookie' })
+  logout(@Res({ passthrough: true }) res: Response) {
+    res.clearCookie(AUTH_COOKIE, cookieOptions);
+  }
+
+  @Get('me')
+  @ApiCookieAuth('access_token') @ApiBearerAuth()
+  @ApiOperation({ summary: 'Current signed-in user' })
+  me(@CurrentUser() user: AuthUser) {
+    return this.auth.me(user.id);
+  }
+}
