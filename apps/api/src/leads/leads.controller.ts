@@ -19,7 +19,8 @@ export class LeadsController {
 
   @Get()
   @ApiOkResponse()
-  @ApiOperation({ summary: 'List leads (reps: own only). Search, filters, sort, pagination.' })
+  @ApiOperation({ summary: 'List leads (reps: own only). Search, filters, sort, pagination.',
+    description: 'Each row has `score` ({ value, band }) and `nextFollowUp`, both computed on read. The score is not a sortable or filterable column.' })
   list(@Query() q: ListLeadsDto, @CurrentUser() user: AuthUser) {
     return this.leads.list(q, user);
   }
@@ -36,7 +37,7 @@ export class LeadsController {
   @Get(':id')
   @ApiOkResponse()
   @ApiErrors(404)
-  @ApiOperation({ summary: 'Lead detail with owner, company, contact, deals, activities and tasks (404 if not yours)' })
+  @ApiOperation({ summary: 'Lead detail with owner, company, contact, deals, activities, tasks, score (with factors) and nextFollowUp (404 if not yours)' })
   get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
     return this.leads.get(id, user);
   }
