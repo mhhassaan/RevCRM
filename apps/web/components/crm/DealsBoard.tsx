@@ -14,7 +14,17 @@ import type { BoardCard, BoardColumn, DealBoard, DealStage } from "@/lib/types";
 import { faEllipsis, faRotateRight } from "@fortawesome/free-solid-svg-icons";
 import { notifyDealsChanged, useOnDealsChanged } from "./dealsEvents";
 
-const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+/** Compact card date: "Feb 28", or "Feb 28 '27" outside the current year, so it fits a narrow column. */
+const shortDate = (iso: string) => {
+  const d = new Date(iso);
+  const md = d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return d.getFullYear() === new Date().getFullYear() ? md : `${md} '${String(d.getFullYear()).slice(2)}`;
+};
+/** Relative within a week ("in 3 days"), compact date otherwise. */
+const cardDay = (iso: string) => {
+  const rel = formatDay(iso);
+  return /day|Today|Tomorrow|Yesterday/.test(rel) ? rel : shortDate(iso);
+};
 
 const STAGES = Object.keys(STAGE_LABEL) as DealStage[];
 
@@ -216,7 +226,7 @@ export function DealsBoard({ search, ownerId, selectedId, onOpen }: Props) {
         onDragEnd={onDragEnd}
         onDragCancel={() => setDragging(null)}
       >
-        <div className={`grid min-h-0 flex-1 auto-cols-[minmax(196px,1fr)] grid-flow-col gap-2.5 overflow-x-auto px-4 pb-4 pt-2.5 ${board.loading ? "opacity-70" : ""}`}>
+        <div className={`grid min-h-0 flex-1 auto-cols-[minmax(176px,1fr)] grid-flow-col gap-2.5 overflow-x-auto px-4 pb-4 pt-2.5 ${board.loading ? "opacity-70" : ""}`}>
           {columns.map((col) => (
             <Column key={col.stage} column={col}>
               {col.deals.map((d) => (
@@ -354,7 +364,7 @@ function CardBody({ card, overlay, saving, menu }: { card: BoardCard; overlay?: 
       <div className="mt-[7px] flex items-center gap-2">
         <span className="font-semibold text-slate-900">{formatMoney(card.value)}</span>
         <span className={`min-w-0 flex-1 truncate text-[11.5px] ${overdue ? "text-warn" : "text-slate-500"}`}>
-          {closed && card.closedAt ? `Closed ${shortDate(card.closedAt)}` : card.expectedCloseDate ? formatDay(card.expectedCloseDate) : ""}
+          {closed && card.closedAt ? shortDate(card.closedAt) : card.expectedCloseDate ? cardDay(card.expectedCloseDate) : ""}
         </span>
         <span title={card.owner.name} aria-label={`Owner ${card.owner.name}`} className="grid size-5 shrink-0 place-items-center rounded-full bg-slate-200 text-[9px] font-semibold text-slate-700">
           {initials(card.owner.name)}
