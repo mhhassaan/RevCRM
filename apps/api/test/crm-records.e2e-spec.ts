@@ -37,6 +37,7 @@ describe('Leads, Companies, Contacts (e2e)', () => {
   });
   // Children first because every FK is ON DELETE RESTRICT
   async function wipe() {
+    await prisma.notification.deleteMany();
     await prisma.activity.deleteMany();
     await prisma.task.deleteMany();
     await prisma.deal.deleteMany();

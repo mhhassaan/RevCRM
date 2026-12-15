@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { LeadStatus, Prisma, TaskSource } from '@prisma/client';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 export const RULE_LEAD_QUALIFIED_FOLLOW_UP = 'LEAD_QUALIFIED_FOLLOW_UP';
@@ -25,7 +26,7 @@ export interface LeadStatusChange {
 export class AutomationService {
   private readonly logger = new Logger(AutomationService.name);
 
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private notifications: NotificationsService) {}
 
   /**
    * Called by LeadsService inside the SAME transaction as the lead create/update,
@@ -87,6 +88,8 @@ export class AutomationService {
       where: { rule_entityId: { rule: RULE_LEAD_QUALIFIED_FOLLOW_UP, entityId: lead.id } },
       data: { taskId: task.id },
     });
+    // Only reached when this run inserted the task, so one notification per automation run
+    await this.notifications.automationTaskCreated(tx, task, actorId);
     return true;
   }
 }

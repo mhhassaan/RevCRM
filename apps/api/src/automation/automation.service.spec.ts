@@ -5,6 +5,7 @@ const lead: { id: string; name: string; ownerId: string | null } = { id: 'l1', n
 
 describe('AutomationService', () => {
   let tx: any;
+  let notifications: any;
   let service: AutomationService;
 
   beforeEach(() => {
@@ -12,7 +13,8 @@ describe('AutomationService', () => {
       automationRun: { createMany: jest.fn().mockResolvedValue({ count: 1 }), update: jest.fn() },
       task: { create: jest.fn().mockResolvedValue({ id: 't1' }) },
     };
-    service = new AutomationService({} as any);
+    notifications = { automationTaskCreated: jest.fn().mockResolvedValue(true) };
+    service = new AutomationService({} as any, notifications);
   });
 
   const change = (previousStatus: LeadStatus | null, newStatus: LeadStatus, l = lead) =>
@@ -29,6 +31,15 @@ describe('AutomationService', () => {
     expect(days).toBeGreaterThan(1.99);
     expect(days).toBeLessThan(2.01);
     expect(tx.automationRun.update.mock.calls[0][0].data).toEqual({ taskId: 't1' });
+  });
+
+  it('notifies once, with the created task and the acting user, only when it inserted the task', async () => {
+    await change(LeadStatus.CONTACTED, LeadStatus.QUALIFIED);
+    expect(notifications.automationTaskCreated).toHaveBeenCalledTimes(1);
+    expect(notifications.automationTaskCreated).toHaveBeenCalledWith(tx, { id: 't1' }, 'actor-1');
+    tx.automationRun.createMany.mockResolvedValue({ count: 0 }); // already ran
+    await change(LeadStatus.CONTACTED, LeadStatus.QUALIFIED);
+    expect(notifications.automationTaskCreated).toHaveBeenCalledTimes(1);
   });
 
   it('also fires for a lead created as QUALIFIED (no previous status)', async () => {

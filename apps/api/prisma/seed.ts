@@ -11,6 +11,7 @@ const daysFromNow = (d: number) => new Date(Date.now() + d * DAY);
 
 async function main() {
   // 1. Wipe in FK-safe order (children first)
+  await prisma.notification.deleteMany();
   await prisma.automationRun.deleteMany();
   await prisma.activity.deleteMany();
   await prisma.task.deleteMany();
@@ -206,6 +207,22 @@ async function main() {
   }
   for (const lead of eligible.filter((l) => l.status === LeadStatus.NEW || l.status === LeadStatus.CONTACTED).slice(0, 6)) {
     await makeNote(lead.ownerId!, { leadId: lead.id });
+  }
+
+  // 9. Notifications: a few per rep so the bell shows a count (reps' own leads/deals/tasks only)
+  const minsAgo = (m: number) => new Date(Date.now() - m * 60_000);
+  for (const rep of reps) {
+    const lead = leads.find((l) => l.ownerId === rep.id && l.status === LeadStatus.QUALIFIED) ?? leads.find((l) => l.ownerId === rep.id)!;
+    const deal = deals.find((d) => d.ownerId === rep.id)!;
+    const task = await prisma.task.findFirstOrThrow({ where: { assigneeId: rep.id, status: TaskStatus.PENDING }, orderBy: { dueDate: 'asc' } });
+    await prisma.notification.createMany({
+      data: [
+        { userId: rep.id, type: 'LEAD_ASSIGNED', title: `Lead assigned to you: ${lead.name}`, leadId: lead.id, actorId: admin.id, createdAt: minsAgo(12) },
+        { userId: rep.id, type: 'TASK_ASSIGNED', title: `Task assigned to you: ${task.title}`, taskId: task.id, actorId: admin.id, createdAt: minsAgo(95) },
+        { userId: rep.id, type: 'DEAL_STAGE_CHANGED', title: `${deal.title} moved from Negotiation to Won`, dealId: deal.id, actorId: admin.id, createdAt: minsAgo(60 * 26) },
+        { userId: rep.id, type: 'AUTOMATION_TASK_CREATED', title: `Follow up with qualified lead: ${lead.name}`, body: 'Created automatically when the lead was qualified.', leadId: lead.id, actorId: admin.id, createdAt: minsAgo(60 * 24 * 3), readAt: minsAgo(60 * 24 * 2) },
+      ],
+    });
   }
 
   console.log(`Seeded: 3 users, ${companies.length} companies, ${contacts.length} contacts, ${leads.length} leads, ${deals.length} deals, ${n} tasks, ${a} activities.`);

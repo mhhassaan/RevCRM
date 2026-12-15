@@ -12,6 +12,7 @@ import { Icon, Kbd, Menu, Tooltip } from "@/components/ui";
 import { initials } from "@/lib/format";
 import { Logo } from "@/components/Logo";
 import { CommandPalette } from "@/components/CommandPalette";
+import { NotificationBell } from "@/components/NotificationBell";
 
 const UserContext = createContext<User | null>(null);
 /** Current signed-in user (only valid inside the app shell). */
@@ -209,6 +210,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Kbd>Ctrl K</Kbd>
               </button>
               <div ref={setActionsEl} className="ml-auto flex items-center gap-2" />
+              <NotificationBell />
             </header>
             <main className="relative min-h-0 flex-1 overflow-auto">{children}</main>
           </div>

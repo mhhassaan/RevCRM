@@ -42,6 +42,7 @@ describe('Security: helmet + rate limiting (e2e)', () => {
     await app.init();
     prisma = app.get(PrismaService);
 
+    await prisma.notification.deleteMany();
     await prisma.automationRun.deleteMany();
     await prisma.activity.deleteMany();
     await prisma.task.deleteMany();

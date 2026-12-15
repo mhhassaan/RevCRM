@@ -260,3 +260,17 @@ export interface BoardColumn {
 export interface DealBoard {
   columns: BoardColumn[];
 }
+
+export type NotificationType = "LEAD_ASSIGNED" | "TASK_ASSIGNED" | "DEAL_STAGE_CHANGED" | "AUTOMATION_TASK_CREATED";
+export interface AppNotification {
+  id: string;
+  type: NotificationType;
+  title: string;
+  body: string | null;
+  leadId: string | null;
+  dealId: string | null;
+  taskId: string | null;
+  actor: { id: string; name: string } | null;
+  readAt: string | null;
+  createdAt: string;
+}

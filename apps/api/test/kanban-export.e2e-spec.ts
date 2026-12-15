@@ -36,6 +36,7 @@ describe('Deals board + CSV export (e2e)', () => {
   }
 
   async function wipe() {
+    await prisma.notification.deleteMany();
     await prisma.activity.deleteMany();
     await prisma.task.deleteMany();
     await prisma.dealStageHistory.deleteMany();

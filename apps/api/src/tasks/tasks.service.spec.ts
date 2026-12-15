@@ -10,6 +10,7 @@ describe('TasksService business rules', () => {
   let prisma: any;
   let leads: any;
   let deals: any;
+  let notifications: any;
   let service: TasksService;
 
   beforeEach(() => {
@@ -21,10 +22,12 @@ describe('TasksService business rules', () => {
       },
       user: { findUnique: jest.fn() },
       contact: { findUnique: jest.fn() },
+      $transaction: jest.fn((fn: any) => fn(prisma)),
     };
+    notifications = { taskAssigned: jest.fn() };
     leads = { findAccessibleOrThrow: jest.fn().mockResolvedValue({ id: 'l1' }) };
     deals = { findAccessibleOrThrow: jest.fn().mockResolvedValue({ id: 'd1' }) };
-    service = new TasksService(prisma, leads, deals);
+    service = new TasksService(prisma, leads, deals, notifications);
   });
 
   describe('create', () => {
@@ -77,6 +80,19 @@ describe('TasksService business rules', () => {
     it('rejects (403) a rep reassigning their task', async () => {
       prisma.task.findFirst.mockResolvedValue({ id: 't1', assigneeId: 'rep-1', status: 'PENDING', completedAt: null });
       await expect(service.update('t1', { assigneeId: 'other' }, rep)).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('notifies the new assignee only when an admin reassigns, not on other edits', async () => {
+      prisma.task.findFirst.mockResolvedValue({ id: 't1', assigneeId: 'rep-1', status: 'PENDING', completedAt: null });
+      prisma.task.update.mockResolvedValue({ id: 't1', title: 'x', assigneeId: 'rep-1', status: 'PENDING', dueDate: new Date(), contact: null });
+      await service.update('t1', { title: 'y' }, admin);
+      expect(notifications.taskAssigned).not.toHaveBeenCalled();
+
+      prisma.user.findUnique.mockResolvedValue({ id: 'rep-2', isActive: true });
+      prisma.task.update.mockResolvedValue({ id: 't1', title: 'x', assigneeId: 'rep-2', status: 'PENDING', dueDate: new Date(), contact: null });
+      await service.update('t1', { assigneeId: 'rep-2' }, admin);
+      expect(notifications.taskAssigned).toHaveBeenCalledTimes(1);
+      expect(notifications.taskAssigned.mock.calls[0][2]).toBe('admin-1');
     });
 
     it('sets completedAt when completing and clears it when reopening', async () => {
