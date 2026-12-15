@@ -229,3 +229,28 @@ export interface DashboardSummary {
   tasks: { pending: number; overdue: number; dueToday: number; completedInRange: number };
   reps: DashboardRep[];
 }
+
+// ---------- Kanban board (GET /api/deals/board) ----------
+export interface BoardCard {
+  id: string;
+  title: string;
+  value: number;
+  stage: DealStage;
+  expectedCloseDate: string | null;
+  closedAt: string | null;
+  lead: IdName;
+  company: IdName | null;
+  owner: IdName;
+}
+
+export interface BoardColumn {
+  stage: DealStage;
+  /** Open stages: all open deals. Won/Lost: deals closed in the last 90 days. */
+  count: number;
+  totalValue: number;
+  deals: BoardCard[];
+}
+
+export interface DealBoard {
+  columns: BoardColumn[];
+}
