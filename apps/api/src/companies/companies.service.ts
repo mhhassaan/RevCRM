@@ -22,7 +22,7 @@ export class CompaniesService {
       this.prisma.company.findMany({
         where,
         orderBy: [{ [q.sortBy]: q.sortOrder }, { id: 'asc' }],
-        include: { _count: { select: { contacts: true, leads: true } } },
+        include: { _count: { select: { contacts: true } } },
         ...pageArgs(q),
       }),
       this.prisma.company.count({ where }),
