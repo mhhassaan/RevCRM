@@ -104,6 +104,7 @@ const LEAD_IMPORT_COLUMNS: ImportColumn[] = [
   { key: 'owner', header: 'Owner', aliases: ['Owner email', 'Assigned to'] },
   { key: 'notes', header: 'Notes', aliases: ['Note', 'Comments'] },
   { key: 'archived', header: 'Archived', ignored: true },
+  { key: 'nextFollowUp', header: 'Next follow-up', ignored: true },
   { key: 'created', header: 'Created', ignored: true },
 ];
 const LEAD_PREVIEW_COLUMNS = ['Name', 'Email', 'Phone', 'Company', 'Source', 'Status', 'Priority', 'Owner', 'Notes'];

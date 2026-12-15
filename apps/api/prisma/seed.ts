@@ -102,7 +102,7 @@ async function main() {
           ownerId: i % 10 === 9 ? null : reps[i % 2].id, // a few unowned
           notes: i % 3 === 0 ? 'Met at a trade show; interested in a demo.' : null,
           archivedAt: i === 29 ? daysFromNow(-3) : null,
-          createdAt: daysFromNow(-(60 - i * 2)),
+          createdAt: daysFromNow(-(60 - i * 2 + ((i * 7) % 5) - 2)), // uneven spacing so the trend chart looks real
         },
       }),
     );

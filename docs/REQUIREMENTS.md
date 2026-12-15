@@ -147,8 +147,8 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 
 | Requirement | Status | Where |
 |---|---|---|
-| Unit tests | ✅ | `npm test`: 12 suites, 116 tests (`api/**/*.spec.ts`) |
-| Integration / e2e tests against a real DB | ✅ | `npm run test:e2e`: 7 suites, 110 tests (`apps/api/test/`) |
+| Unit tests | ✅ | `npm test`: 17 suites, 189 tests (`api/**/*.spec.ts`) |
+| Integration / e2e tests against a real DB | ✅ | `npm run test:e2e`: 10 suites, 161 tests (`apps/api/test/`) |
 | Auth, validation, ownership, business rules covered | ✅ | see README "Testing" |
 | AI tested with a mock provider, including failures | ✅ | timeout, provider error, invalid output, no PII |
 | Automation idempotency tested (incl. concurrency) | ✅ | `ai-automation.e2e-spec.ts`, `automation.service.spec.ts` |

@@ -167,9 +167,9 @@ function LeadDetailView({ id }: { id: string }) {
           <Fact label="Priority"><PriorityBadge priority={l.priority} /></Fact>
           <Fact label="Next follow-up" wide warn={l.nextFollowUp?.isOverdue}>
             {l.nextFollowUp && (
-              <span className="flex min-w-0 items-baseline gap-1.5">
-                <button type="button" onClick={() => setTab("tasks")} className="min-w-0 truncate text-left hover:underline focus-visible:underline" title={l.nextFollowUp.title}>{l.nextFollowUp.title}</button>
-                <span className="shrink-0 text-xs font-normal">{formatFollowUp(l.nextFollowUp.dueDate, l.nextFollowUp.isOverdue)}</span>
+              <span className="flex min-w-0 flex-col">
+                <button type="button" onClick={() => setTab("tasks")} className="line-clamp-2 text-left hover:underline focus-visible:underline" title={l.nextFollowUp.title}>{l.nextFollowUp.title}</button>
+                <span className="text-xs font-normal">{formatFollowUp(l.nextFollowUp.dueDate, l.nextFollowUp.isOverdue)}</span>
               </span>
             )}
           </Fact>
