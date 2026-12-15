@@ -7,6 +7,7 @@ import { errText } from "@/lib/errors";
 import { STAGE_LABEL, toOptions } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { Company, Contact, Deal, Lead, Paginated, UserOption } from "@/lib/types";
+import { faFloppyDisk, faXmark } from "@fortawesome/free-solid-svg-icons";
 
 interface Props {
   open: boolean;
@@ -115,8 +116,8 @@ function DealForm({ deal, defaultLeadId, onClose, onSaved }: Omit<Props, "open">
       )}
       {error && <Alert>{error}</Alert>}
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
-        <Button type="submit" disabled={saving}>{saving ? "Saving..." : editing ? "Save changes" : "Create deal"}</Button>
+        <Button type="button" variant="secondary" onClick={onClose} icon={faXmark}>Cancel</Button>
+        <Button type="submit" disabled={saving} icon={faFloppyDisk}>{saving ? "Saving..." : editing ? "Save changes" : "Create deal"}</Button>
       </div>
     </form>
   );

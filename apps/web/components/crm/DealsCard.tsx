@@ -6,15 +6,16 @@ import { formatMoney } from "@/lib/format";
 import type { DealSummary } from "@/lib/types";
 import { DealFormModal } from "./DealFormModal";
 import { StageBadge } from "./badges";
+import { faHandshake, faPlus } from "@fortawesome/free-solid-svg-icons";
 
 /** Deals of one lead with a "New deal" button (lead prefilled). */
 export function DealsCard({ deals, leadId, canCreate = true, onChanged }: { deals: DealSummary[]; leadId: string; canCreate?: boolean; onChanged: () => void }) {
   const [adding, setAdding] = useState(false);
   return (
-    <Card title={`Deals (${deals.length})`}>
+    <Card title={`Deals (${deals.length})`} icon={faHandshake}>
       {canCreate && (
         <div className="mb-3 flex justify-end">
-          <Button size="sm" variant="secondary" onClick={() => setAdding(true)}>New deal</Button>
+          <Button size="sm" variant="secondary" onClick={() => setAdding(true)} icon={faPlus}>New deal</Button>
         </div>
       )}
       {deals.length === 0 ? <p className="text-sm text-slate-500">No deals for this lead yet.</p> : (

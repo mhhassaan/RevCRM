@@ -9,6 +9,7 @@ import { Alert, Button, EmptyState, Input, Loading, Pagination, Select, Table, T
 import { formatDate, formatMoney, STAGE_LABEL, toOptions } from "@/lib/format";
 import { useApi, useUrlState } from "@/lib/hooks";
 import type { Deal, Paginated, UserOption } from "@/lib/types";
+import { faHandshake, faPlus, faXmark } from "@fortawesome/free-solid-svg-icons";
 
 // useSearchParams needs a Suspense boundary in the App Router
 export default function DealsPage() {
@@ -69,7 +70,7 @@ function DealsList() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold text-slate-900">Deals</h1>
-        <Button onClick={() => setShowCreate(true)}>New deal</Button>
+        <Button onClick={() => setShowCreate(true)} icon={faPlus}>New deal</Button>
       </div>
 
       <div className="flex flex-wrap items-end gap-3">
@@ -92,7 +93,7 @@ function DealsList() {
           Show archived
         </label>
         {hasFilters && (
-          <Button variant="ghost" size="sm" onClick={() => { setSearchText(""); url.set({ search: "", stage: "", ownerId: "", archived: "", page: "" }); }}>
+          <Button variant="ghost" size="sm" icon={faXmark} onClick={() => { setSearchText(""); url.set({ search: "", stage: "", ownerId: "", archived: "", page: "" }); }}>
             Clear filters
           </Button>
         )}
@@ -103,9 +104,10 @@ function DealsList() {
 
       {deals.data && rows.length === 0 && (
         <EmptyState
+          icon={faHandshake}
           title={hasFilters ? "No deals match your filters" : "No deals yet"}
           hint={hasFilters ? "Try clearing a filter or searching for something else." : "Create a deal from a lead, or start one here."}
-          action={!hasFilters && <Button onClick={() => setShowCreate(true)}>New deal</Button>}
+          action={!hasFilters && <Button onClick={() => setShowCreate(true)} icon={faPlus}>New deal</Button>}
         />
       )}
 

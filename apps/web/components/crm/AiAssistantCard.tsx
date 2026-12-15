@@ -4,6 +4,7 @@ import { Alert, Button, Card, Input, Select, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
 import { errText } from "@/lib/errors";
 import { formatDateTime } from "@/lib/format";
+import { faCopy, faFloppyDisk, faRotate, faSpinner, faWandMagicSparkles } from "@fortawesome/free-solid-svg-icons";
 
 interface Summary { summary: string; followUps: string[]; generatedAt: string; model: string }
 interface Draft { subject: string; body: string; generatedAt: string; model: string }
@@ -100,7 +101,7 @@ export function AiAssistantCard({ leadId, archived, onActivitySaved }: { leadId:
   }
 
   return (
-    <Card title="AI Assistant">
+    <Card title="AI Assistant" icon={faWandMagicSparkles}>
       <p className="mb-4 text-xs text-slate-500">
         Sends to the AI provider: name, company, status, notes, recent activity and deals - not email or phone.
       </p>
@@ -108,7 +109,7 @@ export function AiAssistantCard({ leadId, archived, onActivitySaved }: { leadId:
       <section className="space-y-3" aria-label="Lead summary">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-semibold text-slate-900">Lead summary</h3>
-          <Button size="sm" variant={summary ? "secondary" : "primary"} onClick={generateSummary} disabled={summaryBusy}>
+          <Button size="sm" variant={summary ? "secondary" : "primary"} icon={summaryBusy ? faSpinner : summary ? faRotate : faWandMagicSparkles} spin={summaryBusy} onClick={generateSummary} disabled={summaryBusy}>
             {summaryBusy ? "Generating..." : summary ? "Regenerate" : "Generate summary"}
           </Button>
         </div>
@@ -138,7 +139,7 @@ export function AiAssistantCard({ leadId, archived, onActivitySaved }: { leadId:
           <Select label="Tone" value={tone} onChange={(e) => setTone(e.target.value)} options={TONES} />
         </div>
         <Textarea label="Instructions (optional)" rows={2} maxLength={500} placeholder="e.g. mention the demo next week" value={instructions} onChange={(e) => setInstructions(e.target.value)} />
-        <Button size="sm" variant={draft ? "secondary" : "primary"} onClick={generateDraft} disabled={draftBusy}>
+        <Button size="sm" variant={draft ? "secondary" : "primary"} icon={draftBusy ? faSpinner : draft ? faRotate : faWandMagicSparkles} spin={draftBusy} onClick={generateDraft} disabled={draftBusy}>
           {draftBusy ? "Generating..." : draft ? "Regenerate" : "Generate draft"}
         </Button>
         {draftError && <Alert>{draftError}</Alert>}
@@ -147,9 +148,9 @@ export function AiAssistantCard({ leadId, archived, onActivitySaved }: { leadId:
             <Input label="Subject" maxLength={150} value={subject} onChange={(e) => setSubject(e.target.value)} />
             <Textarea label="Body" rows={10} value={body} onChange={(e) => setBody(e.target.value)} />
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="secondary" onClick={copy}>Copy to clipboard</Button>
+              <Button size="sm" variant="secondary" onClick={copy} icon={faCopy}>Copy to clipboard</Button>
               {!archived && (
-                <Button size="sm" variant="secondary" onClick={saveAsActivity} disabled={saving || !subject.trim() || !body.trim()}>
+                <Button size="sm" variant="secondary" onClick={saveAsActivity} disabled={saving || !subject.trim() || !body.trim()} icon={faFloppyDisk}>
                   {saving ? "Saving..." : "Save as activity"}
                 </Button>
               )}

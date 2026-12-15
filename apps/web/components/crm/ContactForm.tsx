@@ -5,6 +5,7 @@ import { errText } from "@/lib/errors";
 import { useApi } from "@/lib/hooks";
 import type { Company, Contact, Paginated } from "@/lib/types";
 import { Alert, Button, Input, Select } from "@/components/ui";
+import { faFloppyDisk, faXmark } from "@fortawesome/free-solid-svg-icons";
 
 export function ContactForm({ contact, onSaved, onCancel }: { contact?: Contact; onSaved: (c: Contact) => void; onCancel: () => void }) {
   const companies = useApi<Paginated<Company>>("/companies", { pageSize: 100, sortBy: "name" });
@@ -56,8 +57,8 @@ export function ContactForm({ contact, onSaved, onCancel }: { contact?: Contact;
       />
       {error && <Alert>{error}</Alert>}
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="secondary" onClick={onCancel}>Cancel</Button>
-        <Button type="submit" disabled={saving}>{saving ? "Saving..." : contact ? "Save changes" : "Create contact"}</Button>
+        <Button type="button" variant="secondary" onClick={onCancel} icon={faXmark}>Cancel</Button>
+        <Button type="submit" disabled={saving} icon={faFloppyDisk}>{saving ? "Saving..." : contact ? "Save changes" : "Create contact"}</Button>
       </div>
     </form>
   );

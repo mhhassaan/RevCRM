@@ -5,6 +5,7 @@ import { CompanyForm } from "@/components/crm/CompanyForm";
 import { Alert, Button, EmptyState, Input, Loading, Modal, Pagination, Table, TBody, Td, Th, THead } from "@/components/ui";
 import { useApi, useUrlState } from "@/lib/hooks";
 import type { Company, Paginated } from "@/lib/types";
+import { faBuilding, faPlus } from "@fortawesome/free-solid-svg-icons";
 
 export default function CompaniesPage() {
   return (
@@ -36,7 +37,7 @@ function CompaniesList() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold text-slate-900">Companies</h1>
-        <Button onClick={() => setShowCreate(true)}>New company</Button>
+        <Button onClick={() => setShowCreate(true)} icon={faPlus}>New company</Button>
       </div>
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-64"><Input placeholder="Search by name" value={searchText} onChange={(e) => setSearchText(e.target.value)} /></div>
@@ -50,9 +51,10 @@ function CompaniesList() {
       {companies.loading && !companies.data && <Loading />}
       {companies.data && rows.length === 0 && (
         <EmptyState
+          icon={faBuilding}
           title={url.get("search") ? "No companies match your search" : "No companies yet"}
           hint={url.get("search") ? "Try a different name." : "Add the first company to the shared directory."}
-          action={!url.get("search") && <Button onClick={() => setShowCreate(true)}>New company</Button>}
+          action={!url.get("search") && <Button onClick={() => setShowCreate(true)} icon={faPlus}>New company</Button>}
         />
       )}
       {rows.length > 0 && (

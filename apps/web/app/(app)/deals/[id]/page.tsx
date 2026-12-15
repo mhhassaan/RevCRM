@@ -9,12 +9,13 @@ import { InfoRow } from "@/components/crm/DetailBits";
 import { StageBadge } from "@/components/crm/badges";
 import { StageControl } from "@/components/crm/StageControl";
 import { TasksCard } from "@/components/crm/TasksCard";
-import { Alert, Badge, Button, Card, ConfirmDialog, Loading } from "@/components/ui";
+import { Alert, Badge, Button, Card, ConfirmDialog, Loading, Icon } from "@/components/ui";
 import { api } from "@/lib/api";
 import { errText } from "@/lib/errors";
 import { formatDate, formatDateTime, formatMoney, STAGE_LABEL } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { DealDetail } from "@/lib/types";
+import { faArrowLeft, faBoxArchive, faBuilding, faBullseye, faCalendarCheck, faCalendarDay, faCircleInfo, faClockRotateLeft, faFlagCheckered, faPen, faRotateLeft, faUser, faUserTie } from "@fortawesome/free-solid-svg-icons";
 
 export default function DealDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -53,7 +54,7 @@ export default function DealDetailPage() {
 
   return (
     <div className="space-y-6">
-      <Link href="/deals" className="text-sm text-indigo-600 hover:underline">&larr; All deals</Link>
+      <Link href="/deals" className="inline-flex items-center gap-1.5 text-sm text-indigo-600 hover:underline"><Icon icon={faArrowLeft} className="text-xs" />All deals</Link>
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -65,11 +66,11 @@ export default function DealDetailPage() {
           </div>
         </div>
         <div className="flex gap-2">
-          <Button variant="secondary" onClick={() => setEditing(true)}>Edit</Button>
+          <Button variant="secondary" onClick={() => setEditing(true)} icon={faPen}>Edit</Button>
           {archived ? (
-            <Button onClick={toggleArchive} disabled={busy}>Restore</Button>
+            <Button onClick={toggleArchive} disabled={busy} icon={faRotateLeft}>Restore</Button>
           ) : (
-            <Button variant="danger" onClick={() => setConfirming(true)}>Archive</Button>
+            <Button variant="danger" onClick={() => setConfirming(true)} icon={faBoxArchive}>Archive</Button>
           )}
         </div>
       </div>
@@ -84,19 +85,19 @@ export default function DealDetailPage() {
         </div>
 
         <div className="space-y-6">
-          <Card title="Details">
+          <Card title="Details" icon={faCircleInfo}>
             <dl className="divide-y divide-slate-100">
-              <InfoRow label="Lead"><Link className="text-indigo-600 hover:underline" href={`/leads/${d.lead.id}`}>{d.lead.name}</Link></InfoRow>
-              <InfoRow label="Company">{d.company && <Link className="text-indigo-600 hover:underline" href={`/companies/${d.company.id}`}>{d.company.name}</Link>}</InfoRow>
-              <InfoRow label="Contact">{d.contact && <Link className="text-indigo-600 hover:underline" href={`/contacts/${d.contact.id}`}>{d.contact.firstName} {d.contact.lastName}</Link>}</InfoRow>
-              <InfoRow label="Owner">{d.owner.name}</InfoRow>
-              <InfoRow label="Expected close">{d.expectedCloseDate && formatDate(d.expectedCloseDate)}</InfoRow>
-              <InfoRow label="Closed">{d.closedAt && formatDate(d.closedAt)}</InfoRow>
-              <InfoRow label="Created">{formatDate(d.createdAt)}</InfoRow>
+              <InfoRow label="Lead" icon={faBullseye}><Link className="text-indigo-600 hover:underline" href={`/leads/${d.lead.id}`}>{d.lead.name}</Link></InfoRow>
+              <InfoRow label="Company" icon={faBuilding}>{d.company && <Link className="text-indigo-600 hover:underline" href={`/companies/${d.company.id}`}>{d.company.name}</Link>}</InfoRow>
+              <InfoRow label="Contact" icon={faUser}>{d.contact && <Link className="text-indigo-600 hover:underline" href={`/contacts/${d.contact.id}`}>{d.contact.firstName} {d.contact.lastName}</Link>}</InfoRow>
+              <InfoRow label="Owner" icon={faUserTie}>{d.owner.name}</InfoRow>
+              <InfoRow label="Expected close" icon={faCalendarCheck}>{d.expectedCloseDate && formatDate(d.expectedCloseDate)}</InfoRow>
+              <InfoRow label="Closed" icon={faFlagCheckered}>{d.closedAt && formatDate(d.closedAt)}</InfoRow>
+              <InfoRow label="Created" icon={faCalendarDay}>{formatDate(d.createdAt)}</InfoRow>
             </dl>
           </Card>
 
-          <Card title="Stage history">
+          <Card title="Stage history" icon={faClockRotateLeft}>
             <ol className="relative space-y-4 border-l border-slate-200 pl-4">
               {d.history.map((h) => (
                 <li key={h.id} className="relative text-sm">
@@ -117,7 +118,7 @@ export default function DealDetailPage() {
         open={confirming}
         title="Archive deal"
         message={`Archive "${d.title}"? It will be hidden from the deals list, but you can restore it later${me.role === "ADMIN" ? "" : " from the archived view"}.`}
-        confirmLabel="Archive"
+        confirmLabel="Archive" confirmIcon={faBoxArchive}
         busy={busy}
         onConfirm={toggleArchive}
         onCancel={() => setConfirming(false)}

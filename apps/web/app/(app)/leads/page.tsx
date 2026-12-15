@@ -8,6 +8,7 @@ import { Alert, Button, EmptyState, Input, Loading, Modal, Pagination, Select, T
 import { formatDate, PRIORITY_LABEL, SOURCE_LABEL, STATUS_LABEL, toOptions } from "@/lib/format";
 import { useApi, useUrlState } from "@/lib/hooks";
 import type { Lead, Paginated, UserOption } from "@/lib/types";
+import { faBullseye, faPlus, faXmark } from "@fortawesome/free-solid-svg-icons";
 
 // useSearchParams needs a Suspense boundary in the App Router
 export default function LeadsPage() {
@@ -71,7 +72,7 @@ function LeadsList() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold text-slate-900">Leads</h1>
-        <Button onClick={() => setShowCreate(true)}>New lead</Button>
+        <Button onClick={() => setShowCreate(true)} icon={faPlus}>New lead</Button>
       </div>
 
       <div className="flex flex-wrap items-end gap-3">
@@ -96,7 +97,7 @@ function LeadsList() {
           Show archived
         </label>
         {hasFilters && (
-          <Button variant="ghost" size="sm" onClick={() => { setSearchText(""); url.set({ search: "", status: "", source: "", priority: "", ownerId: "", archived: "", page: "" }); }}>
+          <Button variant="ghost" size="sm" icon={faXmark} onClick={() => { setSearchText(""); url.set({ search: "", status: "", source: "", priority: "", ownerId: "", archived: "", page: "" }); }}>
             Clear filters
           </Button>
         )}
@@ -107,9 +108,10 @@ function LeadsList() {
 
       {leads.data && rows.length === 0 && (
         <EmptyState
+          icon={faBullseye}
           title={hasFilters ? "No leads match your filters" : "No leads yet"}
           hint={hasFilters ? "Try clearing a filter or searching for something else." : "Create your first lead to get started."}
-          action={!hasFilters && <Button onClick={() => setShowCreate(true)}>New lead</Button>}
+          action={!hasFilters && <Button onClick={() => setShowCreate(true)} icon={faPlus}>New lead</Button>}
         />
       )}
 

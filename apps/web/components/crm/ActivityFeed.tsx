@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { errText } from "@/lib/errors";
 import { ACTIVITY_LABEL, formatDateTime, toOptions } from "@/lib/format";
 import type { ActivityItem, ActivityType } from "@/lib/types";
+import { faClockRotateLeft, faNoteSticky } from "@fortawesome/free-solid-svg-icons";
 
 interface Props {
   activities: ActivityItem[];
@@ -37,13 +38,13 @@ export function ActivityFeed({ activities, parent, onAdded }: Props) {
   }
 
   return (
-    <Card title={`Activity (${activities.length})`}>
+    <Card title={`Activity (${activities.length})`} icon={faClockRotateLeft}>
       <form onSubmit={submit} className="mb-4 space-y-2 border-b border-slate-100 pb-4">
         <Textarea aria-label="Add a note" placeholder="Add a note..." required maxLength={5000} value={body} onChange={(e) => setBody(e.target.value)} />
         {error && <Alert>{error}</Alert>}
         <div className="flex items-center justify-between gap-2">
           <div className="w-36"><Select aria-label="Type" value={type} onChange={(e) => setType(e.target.value as ActivityType)} options={toOptions(ACTIVITY_LABEL)} /></div>
-          <Button type="submit" size="sm" disabled={saving || !body.trim()}>{saving ? "Saving..." : "Add note"}</Button>
+          <Button type="submit" size="sm" disabled={saving || !body.trim()} icon={faNoteSticky}>{saving ? "Saving..." : "Add note"}</Button>
         </div>
       </form>
       {activities.length === 0 ? <p className="text-sm text-slate-500">No activity recorded yet.</p> : (

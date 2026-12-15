@@ -2,7 +2,9 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { api, ApiError } from "@/lib/api";
+import { faLock, faRightToBracket } from "@fortawesome/free-solid-svg-icons";
 import { Button, Card, Input } from "@/components/ui";
+import { Logo } from "@/components/Logo";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -27,8 +29,13 @@ export default function LoginPage() {
   return (
     <main className="flex min-h-screen items-center justify-center p-4">
       <div className="w-full max-w-sm space-y-4">
-        <h1 className="text-center text-2xl font-bold text-indigo-600">CRM</h1>
-        <Card title="Sign in">
+        <div className="space-y-2 text-center">
+          <h1 className="flex justify-center">
+            <Logo size="lg" />
+          </h1>
+          <p className="text-sm text-slate-500">Sales pipeline, follow-ups and AI assistance in one place</p>
+        </div>
+        <Card title="Sign in" icon={faLock}>
           <form onSubmit={onSubmit} className="space-y-4">
             <Input label="Email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
             <Input label="Password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
@@ -37,7 +44,7 @@ export default function LoginPage() {
                 {error}
               </p>
             )}
-            <Button type="submit" className="w-full" disabled={loading}>
+            <Button type="submit" className="w-full" icon={faRightToBracket} disabled={loading}>
               {loading ? "Signing in..." : "Sign in"}
             </Button>
           </form>

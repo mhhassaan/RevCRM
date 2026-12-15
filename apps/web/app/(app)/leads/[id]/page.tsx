@@ -10,12 +10,13 @@ import { TasksCard } from "@/components/crm/TasksCard";
 import { InfoRow } from "@/components/crm/DetailBits";
 import { LeadForm } from "@/components/crm/LeadForm";
 import { useCurrentUser } from "@/components/AppShell";
-import { Alert, Badge, Button, Card, ConfirmDialog, Loading, Modal } from "@/components/ui";
+import { Alert, Badge, Button, Card, ConfirmDialog, Loading, Modal, Icon } from "@/components/ui";
 import { api } from "@/lib/api";
 import { errText } from "@/lib/errors";
 import { formatDate, SOURCE_LABEL } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { LeadDetail } from "@/lib/types";
+import { faArrowLeft, faBoxArchive, faBuilding, faCalendarDay, faCircleInfo, faEnvelope, faPen, faPhone, faRotateLeft, faUser, faUserTie } from "@fortawesome/free-solid-svg-icons";
 
 export default function LeadDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -55,7 +56,7 @@ export default function LeadDetailPage() {
 
   return (
     <div className="space-y-6">
-      <Link href="/leads" className="text-sm text-indigo-600 hover:underline">&larr; All leads</Link>
+      <Link href="/leads" className="inline-flex items-center gap-1.5 text-sm text-indigo-600 hover:underline"><Icon icon={faArrowLeft} className="text-xs" />All leads</Link>
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -68,11 +69,11 @@ export default function LeadDetailPage() {
           </div>
         </div>
         <div className="flex gap-2">
-          <Button variant="secondary" onClick={() => setEditing(true)}>Edit</Button>
+          <Button variant="secondary" onClick={() => setEditing(true)} icon={faPen}>Edit</Button>
           {archived ? (
-            <Button onClick={toggleArchive} disabled={busy}>Restore</Button>
+            <Button onClick={toggleArchive} disabled={busy} icon={faRotateLeft}>Restore</Button>
           ) : (
-            <Button variant="danger" onClick={() => setConfirming(true)}>Archive</Button>
+            <Button variant="danger" onClick={() => setConfirming(true)} icon={faBoxArchive}>Archive</Button>
           )}
         </div>
       </div>
@@ -80,18 +81,18 @@ export default function LeadDetailPage() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
-          <Card title="Details">
+          <Card title="Details" icon={faCircleInfo}>
             <dl className="divide-y divide-slate-100">
-              <InfoRow label="Email">{l.email && <a className="text-indigo-600 hover:underline" href={`mailto:${l.email}`}>{l.email}</a>}</InfoRow>
-              <InfoRow label="Phone">{l.phone}</InfoRow>
-              <InfoRow label="Company">
+              <InfoRow label="Email" icon={faEnvelope}>{l.email && <a className="text-indigo-600 hover:underline" href={`mailto:${l.email}`}>{l.email}</a>}</InfoRow>
+              <InfoRow label="Phone" icon={faPhone}>{l.phone}</InfoRow>
+              <InfoRow label="Company" icon={faBuilding}>
                 {l.company ? <Link className="text-indigo-600 hover:underline" href={`/companies/${l.company.id}`}>{l.company.name}</Link> : l.companyName}
               </InfoRow>
-              <InfoRow label="Contact">
+              <InfoRow label="Contact" icon={faUser}>
                 {l.contact && <Link className="text-indigo-600 hover:underline" href={`/contacts/${l.contact.id}`}>{l.contact.firstName} {l.contact.lastName}</Link>}
               </InfoRow>
-              <InfoRow label="Owner">{l.owner?.name ?? "Unassigned"}</InfoRow>
-              <InfoRow label="Created">{formatDate(l.createdAt)}</InfoRow>
+              <InfoRow label="Owner" icon={faUserTie}>{l.owner?.name ?? "Unassigned"}</InfoRow>
+              <InfoRow label="Created" icon={faCalendarDay}>{formatDate(l.createdAt)}</InfoRow>
             </dl>
             {l.notes && (
               <div className="mt-3 border-t border-slate-100 pt-3">
@@ -122,7 +123,7 @@ export default function LeadDetailPage() {
         open={confirming}
         title="Archive lead"
         message={`Archive "${l.name}"? It will be hidden from the leads list, but you can restore it later${me.role === "ADMIN" ? "" : " from the archived view"}.`}
-        confirmLabel="Archive"
+        confirmLabel="Archive" confirmIcon={faBoxArchive}
         busy={busy}
         onConfirm={toggleArchive}
         onCancel={() => setConfirming(false)}

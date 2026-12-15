@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
+import { Icon } from "./Icon";
 
 type Tone = "gray" | "green" | "red" | "blue" | "yellow" | "purple";
 
@@ -11,9 +13,10 @@ const tones: Record<Tone, string> = {
   purple: "bg-purple-100 text-purple-800",
 };
 
-export function Badge({ tone = "gray", children }: { tone?: Tone; children: ReactNode }) {
+export function Badge({ tone = "gray", icon, children }: { tone?: Tone; icon?: IconDefinition; children: ReactNode }) {
   return (
-    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${tones[tone]}`}>
+    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${tones[tone]}`}>
+      {icon && <Icon icon={icon} className="text-[0.85em]" />}
       {children}
     </span>
   );

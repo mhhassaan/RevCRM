@@ -1,10 +1,11 @@
 "use client";
 import { useState } from "react";
-import { Alert, Card, ConfirmDialog, Textarea } from "@/components/ui";
+import { Alert, Card, ConfirmDialog, Icon, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
 import { errText } from "@/lib/errors";
 import { STAGE_LABEL } from "@/lib/format";
 import type { DealStage } from "@/lib/types";
+import { faArrowRight, faCheck, faCircle, faFlag, faTrophy, faXmark } from "@fortawesome/free-solid-svg-icons";
 
 const STAGES = Object.keys(STAGE_LABEL) as DealStage[];
 
@@ -45,8 +46,11 @@ export function StageControl({ dealId, stage, onChanged }: Props) {
     }
   }
 
+  // Stages before the current one are "completed" (check mark); Won / Lost always show their own icon
+  const completed = new Set<DealStage>(STAGES.slice(0, Math.max(STAGES.indexOf(stage), 0)).filter((s) => s !== "WON" && s !== "LOST"));
+
   return (
-    <Card title="Stage">
+    <Card title="Stage" icon={faFlag}>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Change stage">
         {STAGES.map((s) => {
           const current = s === stage;
@@ -58,10 +62,11 @@ export function StageControl({ dealId, stage, onChanged }: Props) {
               disabled={current}
               aria-current={current ? "step" : undefined}
               onClick={() => setTarget(s)}
-              className={`rounded-md border px-3 py-1.5 text-sm font-medium transition-colors ${
+              className={`inline-flex items-center rounded-md border px-3 py-1.5 text-sm font-medium transition-colors ${
                 current ? `${tone} border-transparent` : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
               }`}
             >
+              <Icon icon={s === "WON" ? faTrophy : s === "LOST" ? faXmark : completed.has(s) ? faCheck : faCircle} className={`mr-1.5 text-xs ${current || completed.has(s) ? "" : "text-slate-300"}`} />
               {STAGE_LABEL[s]}
             </button>
           );
@@ -73,6 +78,7 @@ export function StageControl({ dealId, stage, onChanged }: Props) {
         title="Change stage"
         message={`Move this deal from ${STAGE_LABEL[stage]} to ${target ? STAGE_LABEL[target] : ""}?`}
         confirmLabel="Change stage"
+        confirmIcon={faArrowRight}
         danger={target === "LOST"}
         busy={busy}
         onConfirm={confirm}
