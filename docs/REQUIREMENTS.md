@@ -176,5 +176,5 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 | Kanban board for deals | ✅ `GET /deals/board`, `DealsBoard.tsx` (drag & drop, keyboard, "Move to" menu); e2e `kanban-export.e2e-spec.ts` |
 | CSV export | ✅ `/leads|deals|tasks|contacts|companies/export`, shared filter builders, formula-injection protection |
 | CSV import | ➖ not implemented (export only) |
-| Lead scoring | ➖ |
+| Lead scoring | ✅ computed on read, explained by factors (`lead-score.ts`, unit + `lead-score.e2e-spec.ts`); plus computed next follow-up and a follow-up filter |
 | Dashboard charts (the dashboard uses cards, bars and tables) | ➖ |

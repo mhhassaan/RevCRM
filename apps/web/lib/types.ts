@@ -60,6 +60,16 @@ export interface Lead {
   company: IdName | null;
 }
 
+/** A row of GET /leads: the lead plus its computed score summary and next follow-up. */
+export interface LeadListItem extends Lead {
+  score: { value: number; band: ScoreBand };
+  nextFollowUp: NextFollowUp | null;
+}
+
+export type ScoreBand = "HOT" | "WARM" | "COLD";
+export interface NextFollowUp { taskId: string; title: string; dueDate: string; isOverdue: boolean }
+export interface LeadScoreDetail { score: number; band: ScoreBand; factors: { label: string; points: number }[] }
+
 // ---------- Deals, tasks, activities ----------
 export type TaskStatus = "PENDING" | "COMPLETED" | "CANCELLED";
 export type ActivityType = "NOTE" | "CALL" | "EMAIL" | "MEETING";
@@ -142,6 +152,8 @@ export interface DealSummary {
 }
 
 export interface LeadDetail extends Lead {
+  score: LeadScoreDetail;
+  nextFollowUp: NextFollowUp | null;
   contact: { id: string; firstName: string; lastName: string; email: string | null } | null;
   deals: DealSummary[];
   activities: ActivityItem[];

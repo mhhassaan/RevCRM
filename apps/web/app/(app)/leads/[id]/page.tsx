@@ -12,7 +12,7 @@ import { TasksCard } from "@/components/crm/TasksCard";
 import { Alert, Badge, Button, ConfirmDialog, Dot, Icon, Menu, Modal, Skeleton, Tabs, Kbd, useToast, type MenuItem } from "@/components/ui";
 import { api } from "@/lib/api";
 import { errText } from "@/lib/errors";
-import { formatMoney, formatRelative, initials, SOURCE_LABEL, STATUS_COLOR, STATUS_LABEL } from "@/lib/format";
+import { BAND_COLOR, BAND_LABEL, formatFollowUp, formatMoney, formatRelative, initials, SOURCE_LABEL, STATUS_COLOR, STATUS_LABEL } from "@/lib/format";
 import { useRememberRecent } from "@/lib/recent";
 import { notifyTasksChanged, useApi } from "@/lib/hooks";
 import { notifyLeadsChanged } from "@/lib/leads";
@@ -29,7 +29,7 @@ export default function LeadDetailPage() {
 }
 
 type Tab = "activity" | "tasks" | "deals";
-const LIST_PARAMS = ["search", "status", "source", "priority", "ownerId", "archived", "sortBy", "sortOrder", "page"];
+const LIST_PARAMS = ["search", "status", "source", "priority", "followUp", "ownerId", "archived", "sortBy", "sortOrder", "page"];
 
 function LeadDetailView({ id }: { id: string }) {
   const toast = useToast();
@@ -160,11 +160,19 @@ function LeadDetailView({ id }: { id: string }) {
           </div>
         </div>
 
-        <Facts>
+        <Facts cols={4}>
           <Fact label="Owner">{l.owner?.name ?? "Unassigned"}</Fact>
           <Fact label="Open deal value">{openDealValue > 0 ? formatMoney(openDealValue) : undefined}</Fact>
           <Fact label="Source">{SOURCE_LABEL[l.source]}</Fact>
           <Fact label="Priority"><PriorityBadge priority={l.priority} /></Fact>
+          <Fact label="Next follow-up" wide warn={l.nextFollowUp?.isOverdue}>
+            {l.nextFollowUp && (
+              <span className="flex min-w-0 items-baseline gap-1.5">
+                <button type="button" onClick={() => setTab("tasks")} className="min-w-0 truncate text-left hover:underline focus-visible:underline" title={l.nextFollowUp.title}>{l.nextFollowUp.title}</button>
+                <span className="shrink-0 text-xs font-normal">{formatFollowUp(l.nextFollowUp.dueDate, l.nextFollowUp.isOverdue)}</span>
+              </span>
+            )}
+          </Fact>
           <Fact label="Updated">{formatRelative(l.updatedAt)}</Fact>
           <Fact label="Created">{formatRelative(l.createdAt)}</Fact>
         </Facts>
@@ -204,7 +212,22 @@ function LeadDetailView({ id }: { id: string }) {
         </div>
       </div>
 
-      <aside aria-label="AI assistant" className="border-t border-slate-200 bg-app px-3.5 pb-16 pt-4 min-[1100px]:overflow-auto min-[1100px]:border-l min-[1100px]:border-t-0">
+      <aside aria-label="Score and AI assistant" className="border-t border-slate-200 bg-app px-3.5 pb-16 pt-4 min-[1100px]:overflow-auto min-[1100px]:border-l min-[1100px]:border-t-0">
+        <section aria-labelledby="lead-score-h" className="mb-4">
+          <div className="flex items-baseline justify-between">
+            <h2 id="lead-score-h" className="font-semibold text-slate-900">Lead score</h2>
+            <span className="inline-flex items-center gap-1.5 tabular-nums"><Dot color={BAND_COLOR[l.score.band]} /><span className="text-slate-500">{BAND_LABEL[l.score.band]}</span><span className="text-base font-semibold text-slate-900">{l.score.score}</span></span>
+          </div>
+          <ul className="mt-2 divide-y divide-slate-100 rounded-md border border-slate-200 bg-white">
+            {l.score.factors.map((f) => (
+              <li key={f.label} className="flex items-baseline justify-between gap-3 px-2.5 py-1.5">
+                <span className="min-w-0 text-slate-700">{f.label}</span>
+                <span className={`shrink-0 tabular-nums font-medium ${f.points > 0 ? "text-emerald-700" : f.points < 0 ? "text-rose-700" : "text-slate-500"}`}>{f.points > 0 ? `+${f.points}` : f.points < 0 ? `\u2212${-f.points}` : "0"}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1.5 text-xs text-slate-500">Calculated from this lead&apos;s status, priority, source, activity, deals and tasks.</p>
+        </section>
         <AiAssistantCard leadId={l.id} archived={archived} onActivitySaved={changed} />
       </aside>
 
