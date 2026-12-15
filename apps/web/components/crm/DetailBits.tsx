@@ -24,9 +24,9 @@ export function Facts({ children, cols = 3 }: { children: ReactNode; cols?: 3 | 
   );
 }
 
-export function Fact({ label, warn, children }: { label: string; warn?: boolean; children?: ReactNode }) {
+export function Fact({ label, warn, wide, children }: { label: string; warn?: boolean; wide?: boolean; children?: ReactNode }) {
   return (
-    <div className="min-w-0">
+    <div className={`min-w-0 ${wide ? "sm:col-span-2" : ""}`}>
       <dt className="text-[11.5px] text-slate-500">{label}</dt>
       <dd className={`mt-px truncate font-medium ${warn ? "text-warn" : "text-slate-900"}`}>{children || <span className="font-normal text-slate-400">None</span>}</dd>
     </div>

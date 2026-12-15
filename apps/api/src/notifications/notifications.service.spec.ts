@@ -1,0 +1,86 @@
+import { NotFoundException } from '@nestjs/common';
+import { NotificationType } from '@prisma/client';
+import { NotificationsService, shouldNotify } from './notifications.service';
+
+describe('shouldNotify', () => {
+  it('notifies someone other than the actor', () => expect(shouldNotify('u2', 'u1')).toBe(true));
+  it('never notifies the actor about their own action', () => expect(shouldNotify('u1', 'u1')).toBe(false));
+  it('skips a missing recipient (unowned lead)', () => {
+    expect(shouldNotify(null, 'u1')).toBe(false);
+    expect(shouldNotify(undefined, 'u1')).toBe(false);
+  });
+  it('notifies when there is no actor (system)', () => expect(shouldNotify('u2', null)).toBe(true));
+});
+
+describe('NotificationsService', () => {
+  let prisma: any;
+  let tx: any;
+  let service: NotificationsService;
+
+  beforeEach(() => {
+    prisma = {
+      notification: {
+        findFirst: jest.fn(), findUniqueOrThrow: jest.fn(), update: jest.fn().mockResolvedValue({ id: 'n1' }),
+        updateMany: jest.fn().mockResolvedValue({ count: 2 }), count: jest.fn().mockResolvedValue(4),
+      },
+    };
+    tx = { notification: { create: jest.fn().mockResolvedValue({}) } };
+    service = new NotificationsService(prisma);
+  });
+
+  it('lead assigned: writes one row for the new owner, none when the owner is the actor', async () => {
+    expect(await service.leadAssigned(tx, { id: 'l1', name: 'Acme', ownerId: 'rep' }, 'admin')).toBe(true);
+    expect(tx.notification.create.mock.calls[0][0].data).toMatchObject({
+      userId: 'rep', actorId: 'admin', type: NotificationType.LEAD_ASSIGNED, leadId: 'l1',
+    });
+    expect(await service.leadAssigned(tx, { id: 'l1', name: 'Acme', ownerId: 'rep' }, 'rep')).toBe(false);
+    expect(await service.leadAssigned(tx, { id: 'l1', name: 'Acme', ownerId: null }, 'admin')).toBe(false);
+    expect(tx.notification.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('task assigned: skips self-assignment', async () => {
+    expect(await service.taskAssigned(tx, { id: 't1', title: 'Call', assigneeId: 'a' }, 'a')).toBe(false);
+    expect(await service.taskAssigned(tx, { id: 't1', title: 'Call', assigneeId: 'a' }, 'admin')).toBe(true);
+    expect(tx.notification.create.mock.calls[0][0].data).toMatchObject({ userId: 'a', taskId: 't1' });
+  });
+
+  it('deal stage: names both stages and skips the owner\'s own change', async () => {
+    const deal = { id: 'd1', title: 'Big deal', ownerId: 'rep' };
+    expect(await service.dealStageChanged(tx, deal, 'NEGOTIATION', 'WON', 'rep')).toBe(false);
+    expect(await service.dealStageChanged(tx, deal, 'NEGOTIATION', 'WON', 'admin')).toBe(true);
+    expect(tx.notification.create.mock.calls[0][0].data.title).toBe('Big deal moved from Negotiation to Won');
+  });
+
+  it('automation: notifies the assignee unless they qualified the lead themselves', async () => {
+    const task = { id: 't1', title: 'Follow up', assigneeId: 'rep', leadId: 'l1' };
+    expect(await service.automationTaskCreated(tx, task, 'rep')).toBe(false);
+    expect(await service.automationTaskCreated(tx, task, 'admin')).toBe(true);
+    expect(tx.notification.create.mock.calls[0][0].data).toMatchObject({
+      type: NotificationType.AUTOMATION_TASK_CREATED, leadId: 'l1', taskId: 't1',
+    });
+  });
+
+  it('markRead: another user\'s notification is a 404 and nothing is updated', async () => {
+    prisma.notification.findFirst.mockResolvedValue(null);
+    await expect(service.markRead('n1', 'me')).rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.notification.findFirst).toHaveBeenCalledWith({ where: { id: 'n1', userId: 'me' } });
+    expect(prisma.notification.update).not.toHaveBeenCalled();
+  });
+
+  it('markRead: an already-read notification keeps its first readAt', async () => {
+    prisma.notification.findFirst.mockResolvedValue({ id: 'n1', readAt: new Date() });
+    prisma.notification.findUniqueOrThrow.mockResolvedValue({ id: 'n1' });
+    await service.markRead('n1', 'me');
+    expect(prisma.notification.update).not.toHaveBeenCalled();
+  });
+
+  it('read-all only touches my unread rows', async () => {
+    expect(await service.markAllRead('me')).toEqual({ updated: 2 });
+    expect(prisma.notification.updateMany.mock.calls[0][0].where).toEqual({ userId: 'me', readAt: null });
+  });
+
+  it('unread-count counts only mine and unread', async () => {
+    expect(await service.unreadCount('me')).toEqual({ count: 4 });
+    expect(prisma.notification.count).toHaveBeenCalledWith({ where: { userId: 'me', readAt: null } });
+  });
+});

@@ -1,6 +1,6 @@
 // Full CRM data model (see docs/PLAN.md). Raw CHECK constraints live in a migration.
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
   // Load relations with one JOINed query instead of one sequential query per relation (big win on high-latency DBs)
   previewFeatures = ["relationJoins"]
 }
@@ -58,6 +58,13 @@ enum ActivityType {
   MEETING
 }
 
+enum NotificationType {
+  LEAD_ASSIGNED
+  TASK_ASSIGNED
+  DEAL_STAGE_CHANGED
+  AUTOMATION_TASK_CREATED
+}
+
 enum TaskSource {
   MANUAL
   AUTOMATION
@@ -73,14 +80,16 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  companiesCreated  Company[]          @relation("CompanyCreatedBy")
-  contactsCreated   Contact[]          @relation("ContactCreatedBy")
-  leadsOwned        Lead[]
-  dealsOwned        Deal[]
-  stageChanges      DealStageHistory[]
-  tasksAssigned     Task[]             @relation("TaskAssignee")
-  tasksCreated      Task[]             @relation("TaskCreatedBy")
-  activitiesWritten Activity[]
+  companiesCreated    Company[]          @relation("CompanyCreatedBy")
+  contactsCreated     Contact[]          @relation("ContactCreatedBy")
+  leadsOwned          Lead[]
+  dealsOwned          Deal[]
+  stageChanges        DealStageHistory[]
+  tasksAssigned       Task[]             @relation("TaskAssignee")
+  tasksCreated        Task[]             @relation("TaskCreatedBy")
+  activitiesWritten   Activity[]
+  notifications       Notification[]     @relation("NotificationRecipient")
+  notificationsCaused Notification[]     @relation("NotificationActor")
 }
 
 model Company {
@@ -145,9 +154,10 @@ model Lead {
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
 
-  deals      Deal[]
-  tasks      Task[]
-  activities Activity[]
+  deals         Deal[]
+  tasks         Task[]
+  activities    Activity[]
+  notifications Notification[]
 
   @@index([status])
   @@index([source])
@@ -175,9 +185,10 @@ model Deal {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  history    DealStageHistory[]
-  tasks      Task[]
-  activities Activity[]
+  history       DealStageHistory[]
+  tasks         Task[]
+  activities    Activity[]
+  notifications Notification[]
 
   @@index([stage])
   @@index([ownerId])
@@ -219,6 +230,8 @@ model Task {
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
 
+  notifications Notification[]
+
   @@index([assigneeId, status, dueDate])
 }
 
@@ -247,4 +260,27 @@ model AutomationRun {
   createdAt DateTime @default(now())
 
   @@unique([rule, entityId])
+}
+
+// In-app notification for one user. Written in the same transaction as the change that causes it.
+// Linked records are only ever archived, never deleted, so these links do not dangle.
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @db.Uuid
+  user      User             @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  title     String
+  body      String?
+  leadId    String?          @db.Uuid
+  lead      Lead?            @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  dealId    String?          @db.Uuid
+  deal      Deal?            @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  taskId    String?          @db.Uuid
+  task      Task?            @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  actorId   String?          @db.Uuid // who caused it (null = system)
+  actor     User?            @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  @@index([userId, readAt, createdAt(sort: Desc)])
 }

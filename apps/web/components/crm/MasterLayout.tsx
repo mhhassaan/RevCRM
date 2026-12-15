@@ -8,6 +8,7 @@ import { useApi, useOnNewParam, useUrlState } from "@/lib/hooks";
 import type { Paginated } from "@/lib/types";
 import { faPlus } from "@fortawesome/free-solid-svg-icons";
 import { ExportCsvButton } from "./ExportCsvButton";
+import { ImportCsvButton, type ImportEntity } from "./ImportCsvButton";
 import { SearchField } from "./SearchField";
 import { useOnRecordsChanged, notifyRecordsChanged } from "./recordsEvents";
 import { useListKeys } from "./useListKeys";
@@ -65,7 +66,10 @@ function Inner<T extends { id: string; archivedAt: string | null }>({ config: c,
 
   return (
     <div className="flex h-full min-w-0">
-      <PageHeader title={c.title} actions={<Button icon={faPlus} onClick={() => setShowCreate(true)}>{c.newLabel}</Button>} />
+      <PageHeader title={c.title} actions={<>
+        <ImportCsvButton entity={c.basePath.slice(1) as ImportEntity} noun={c.noun} onImported={notifyRecordsChanged} />
+        <Button icon={faPlus} onClick={() => setShowCreate(true)}>{c.newLabel}</Button>
+      </>} />
       <section aria-label={c.title} className={`flex min-h-0 w-[380px] shrink-0 flex-col border-r border-slate-200 bg-white max-[1099px]:w-full max-[1099px]:border-r-0 ${selectedId ? "max-[1099px]:hidden" : ""}`}>
         <div className="flex flex-col gap-2 border-b border-slate-200 px-3 py-2.5">
           <SearchField value={url.get("search")} onSearch={(v) => url.set({ search: v, page: "" })} placeholder={c.searchPlaceholder} label={`Search ${c.title.toLowerCase()}`} inputRef={searchRef} />

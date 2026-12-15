@@ -8,6 +8,7 @@ import { ListLeadsDto } from './dto/list-leads.dto';
 import { ExportLeadsDto } from './dto/export-leads.dto';
 import { EXPORT_DESCRIPTION, sendCsv } from '../common/utils/csv-export';
 import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
+import { ImportCsvDto } from '../common/utils/csv-import';
 import { ApiErrors } from '../common/dto/error-response.dto';
 
 @ApiTags('leads')
@@ -19,7 +20,8 @@ export class LeadsController {
 
   @Get()
   @ApiOkResponse()
-  @ApiOperation({ summary: 'List leads (reps: own only). Search, filters, sort, pagination.' })
+  @ApiOperation({ summary: 'List leads (reps: own only). Search, filters, sort, pagination.',
+    description: 'Each row has `score` ({ value, band }) and `nextFollowUp`, both computed on read. The score is not a sortable or filterable column.' })
   list(@Query() q: ListLeadsDto, @CurrentUser() user: AuthUser) {
     return this.leads.list(q, user);
   }
@@ -36,9 +38,16 @@ export class LeadsController {
   @Get(':id')
   @ApiOkResponse()
   @ApiErrors(404)
-  @ApiOperation({ summary: 'Lead detail with owner, company, contact, deals, activities and tasks (404 if not yours)' })
+  @ApiOperation({ summary: 'Lead detail with owner, company, contact, deals, activities, tasks, score (with factors) and nextFollowUp (404 if not yours)' })
   get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
     return this.leads.get(id, user);
+  }
+
+  @Post('import') @HttpCode(200)
+  @ApiOkResponse({ description: '{ total, valid, imported, errors, warnings, columns, preview }' })
+  @ApiOperation({ summary: 'Validate or import leads from CSV text', description: 'Validate (dryRun: true) or import (dryRun: false) a CSV file sent as text. Columns are the ones the export writes (headers are case-insensitive; aliases accepted). All-or-nothing: with dryRun false, any row error means 400 and nothing is written. Max 1,000 rows and 1 MB. Row numbers are spreadsheet rows (header = 1).' })
+  importCsv(@Body() dto: ImportCsvDto, @CurrentUser() user: AuthUser) {
+    return this.leads.importCsv(dto, user);
   }
 
   @Post()

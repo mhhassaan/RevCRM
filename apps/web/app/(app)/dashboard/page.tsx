@@ -6,11 +6,12 @@ import { useCurrentUser } from "@/components/AppShell";
 import { Page } from "@/components/Page";
 import { PageHeader } from "@/components/PageHeader";
 import { Alert, Button, buttonClass, Card, Dot, EmptyState, Popover, Segmented, Select, Input, Skeleton, Table, TBody, Td, Th, THead, useToast } from "@/components/ui";
+import { BarChart, compactCount, compactMoney, type BarDatum } from "@/components/charts";
 import { api } from "@/lib/api";
 import { errText } from "@/lib/errors";
 import { ACTIVITY_LABEL, formatDay, formatMoney, formatRelative, plural, STAGE_COLOR, STAGE_LABEL, STATUS_COLOR, STATUS_LABEL } from "@/lib/format";
 import { notifyTasksChanged, useApi, useUrlState } from "@/lib/hooks";
-import type { DashboardSummary, LeadStatus, Paginated, RecentActivity, Task, UserOption } from "@/lib/types";
+import type { DashboardSummary, DashboardTrends, LeadStatus, Paginated, RecentActivity, Task, UserOption } from "@/lib/types";
 
 // useSearchParams needs a Suspense boundary in the App Router
 export default function DashboardPage() {
@@ -66,6 +67,7 @@ function Dashboard() {
   const ownerId = isAdmin ? url.get("ownerId") : "";
 
   const summary = useApi<DashboardSummary>(rangeError ? null : "/dashboard/summary", { from: range.from, to: range.to, ownerId });
+  const trends = useApi<DashboardTrends>(rangeError ? null : "/dashboard/trends", { from: range.from, to: range.to, ownerId });
   const due = useApi<Paginated<Task>>("/tasks", { view: "all", status: "PENDING", sortBy: "dueDate", sortOrder: "asc", pageSize: 6, assigneeId: ownerId });
   const users = useApi<UserOption[]>(isAdmin ? "/users/options" : null);
 
@@ -135,6 +137,7 @@ function Dashboard() {
       {d && (
         <div aria-busy={summary.loading} className="space-y-3">
           <Kpis d={d} range={range} />
+          <TrendPanels trends={trends.data} loading={trends.loading} error={trends.error} onRetry={trends.reload} wonValue={d.deals.wonValue} wonCount={d.deals.wonCount} newLeads={d.leads.newInRange} />
           {/* Rows of equal-height panels (*:h-full), so no panel leaves a hole beside a shorter one */}
           <div className="grid gap-3 *:h-full lg:grid-cols-3">
             <PipelineByStage d={d} />
@@ -196,6 +199,62 @@ function Kpis({ d, range }: { d: DashboardSummary; range: { from: string; to: st
       <Kpi title="Win rate" value={percent(d.deals.winRate)} sub={closed ? `${d.deals.wonCount} won, ${d.deals.lostCount} lost` : "No closed deals in range"} />
       <Kpi title="Pending tasks" value={d.tasks.pending} sub={`${d.tasks.dueToday} due today`} />
       <Kpi title="Overdue tasks" value={d.tasks.overdue} sub={d.tasks.overdue ? "Needs attention" : "All caught up"} warn={d.tasks.overdue > 0} />
+    </div>
+  );
+}
+
+// ---------- sales trends (hand-written SVG, GET /dashboard/trends) ----------
+const monthName = (s: string, long: boolean) =>
+  new Date(`${s}T00:00:00Z`).toLocaleDateString(undefined, { month: long ? "long" : "short", year: long ? "numeric" : undefined, timeZone: "UTC" });
+
+/** x-axis label and tooltip heading for one bucket. */
+function bucketLabels(p: DashboardTrends["points"][number], bucket: DashboardTrends["bucket"], multiYear: boolean): { label: string; title: string } {
+  if (bucket === "day") return { label: showDay(p.start), title: showDay(p.start, true) };
+  if (bucket === "week") return { label: showDay(p.start), title: p.start === p.end ? showDay(p.start, true) : `${showDay(p.start)} to ${showDay(p.end, true)}` };
+  const fullMonth = p.start.endsWith("-01") && new Date(`${p.end}T00:00:00Z`).getUTCDate() === new Date(Date.UTC(+p.end.slice(0, 4), +p.end.slice(5, 7), 0)).getUTCDate();
+  return {
+    label: monthName(p.start, false) + (multiYear ? ` '${p.start.slice(2, 4)}` : ""),
+    title: fullMonth ? monthName(p.start, true) : `${showDay(p.start)} to ${showDay(p.end, true)}`,
+  };
+}
+
+function TrendPanels({ trends, loading, error, onRetry, wonValue, wonCount, newLeads }: {
+  trends: DashboardTrends | null; loading: boolean; error: string | null; onRetry: () => void;
+  wonValue: number; wonCount: number; newLeads: number;
+}) {
+  const multiYear = !!trends && trends.points.length > 0 && trends.points[0].start.slice(0, 4) !== trends.points.at(-1)!.start.slice(0, 4);
+  const labelled = (pick: (p: DashboardTrends["points"][number]) => number): BarDatum[] =>
+    (trends?.points ?? []).map((p) => ({ ...bucketLabels(p, trends!.bucket, multiYear), value: pick(p) }));
+  const won = labelled((p) => p.wonValue);
+  const leads = labelled((p) => p.newLeads);
+  const wonEmpty = !!trends && !won.some((b) => b.value > 0);
+  const leadsEmpty = !!trends && !leads.some((b) => b.value > 0);
+  const failed = !trends && error;
+  const first = !trends && !error;
+
+  const body = (empty: boolean, emptyText: string, chart: () => React.ReactNode) =>
+    failed ? (
+      <div className="space-y-2"><Alert>{error}</Alert><Button variant="secondary" size="sm" onClick={onRetry} icon={faRotate}>Try again</Button></div>
+    ) : first ? (
+      <div role="status" aria-label="Loading chart"><Skeleton className="h-[208px] w-full" /></div>
+    ) : empty ? (
+      <div className="flex h-[208px] items-center justify-center text-slate-500">{emptyText}</div>
+    ) : (
+      <div className={`transition-opacity duration-150 motion-reduce:transition-none ${loading ? "opacity-50" : ""}`} aria-busy={loading}>{chart()}</div>
+    );
+
+  return (
+    <div className="grid gap-3 *:h-full lg:grid-cols-2">
+      <Card title="Won revenue" actions={<span className="tabular-nums">{formatMoney(wonValue)} from {plural(wonCount, "deal")}</span>}>
+        {body(wonEmpty, "No won deals in this range", () => (
+          <BarChart data={won} formatAxis={compactMoney} formatValue={formatMoney} seriesLabel="Won revenue" />
+        ))}
+      </Card>
+      <Card title="New leads" actions={<span className="tabular-nums">{newLeads} in range</span>}>
+        {body(leadsEmpty, "No new leads in this range", () => (
+          <BarChart data={leads} formatAxis={compactCount} integer formatValue={(n) => plural(n, "lead")} seriesLabel="New leads" />
+        ))}
+      </Card>
     </div>
   );
 }
@@ -388,6 +447,9 @@ function DashboardSkeleton() {
             <Skeleton className="h-2.5 w-3/4" />
           </div>
         ))}
+      </div>
+      <div className="grid gap-3 lg:grid-cols-2">
+        {[0, 1].map((i) => <Skeleton key={i} className="h-[290px] rounded-lg" />)}
       </div>
       <div className="grid gap-3 lg:grid-cols-3">
         {[0, 1, 2].map((i) => <Skeleton key={i} className="h-60 rounded-lg" />)}

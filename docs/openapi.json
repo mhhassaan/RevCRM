@@ -527,6 +527,7 @@
       "get": {
         "operationId": "LeadsController_list",
         "summary": "List leads (reps: own only). Search, filters, sort, pagination.",
+        "description": "Each row has `score` ({ value, band }) and `nextFollowUp`, both computed on read. The score is not a sortable or filterable column.",
         "parameters": [
           {
             "name": "page",
@@ -609,6 +610,20 @@
                 "LOW",
                 "MEDIUM",
                 "HIGH"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "followUp",
+            "required": false,
+            "in": "query",
+            "description": "Pending tasks linked to the lead: overdue = one is past due, due_week = one is due in the next 7 days, none = no pending task.",
+            "schema": {
+              "enum": [
+                "overdue",
+                "due_week",
+                "none"
               ],
               "type": "string"
             }
@@ -809,6 +824,20 @@
             }
           },
           {
+            "name": "followUp",
+            "required": false,
+            "in": "query",
+            "description": "Pending tasks linked to the lead: overdue = one is past due, due_week = one is due in the next 7 days, none = no pending task.",
+            "schema": {
+              "enum": [
+                "overdue",
+                "due_week",
+                "none"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "name": "ownerId",
             "required": false,
             "in": "query",
@@ -892,7 +921,7 @@
     "/api/leads/{id}": {
       "get": {
         "operationId": "LeadsController_get",
-        "summary": "Lead detail with owner, company, contact, deals, activities and tasks (404 if not yours)",
+        "summary": "Lead detail with owner, company, contact, deals, activities, tasks, score (with factors) and nextFollowUp (404 if not yours)",
         "parameters": [
           {
             "name": "id",
@@ -999,6 +1028,60 @@
           },
           "404": {
             "description": "Not found (also returned for records owned by someone else)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "leads"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "access_token": []
+          }
+        ]
+      }
+    },
+    "/api/leads/import": {
+      "post": {
+        "operationId": "LeadsController_importCsv",
+        "summary": "Validate or import leads from CSV text",
+        "description": "Validate (dryRun: true) or import (dryRun: false) a CSV file sent as text. Columns are the ones the export writes (headers are case-insensitive; aliases accepted). All-or-nothing: with dryRun false, any row error means 400 and nothing is written. Max 1,000 rows and 1 MB. Row numbers are spreadsheet rows (header = 1).",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportCsvDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{ total, valid, imported, errors, warnings, columns, preview }"
+          },
+          "400": {
+            "description": "Validation failed (unknown/invalid fields, bad id, bad query)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, token invalid/expired, or user deactivated",
             "content": {
               "application/json": {
                 "schema": {
@@ -1134,6 +1217,259 @@
         },
         "tags": [
           "leads"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "access_token": []
+          }
+        ]
+      }
+    },
+    "/api/notifications": {
+      "get": {
+        "operationId": "NotificationsController_list",
+        "summary": "My notifications, newest first. unreadOnly=true hides read ones. Paginated.",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sortOrder",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "desc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "unreadOnly",
+            "required": false,
+            "in": "query",
+            "description": "Only notifications that are not read yet",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "400": {
+            "description": "Validation failed (unknown/invalid fields, bad id, bad query)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, token invalid/expired, or user deactivated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "notifications"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "access_token": []
+          }
+        ]
+      }
+    },
+    "/api/notifications/unread-count": {
+      "get": {
+        "operationId": "NotificationsController_unreadCount",
+        "summary": "Number of my unread notifications",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "count": 3
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed (unknown/invalid fields, bad id, bad query)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, token invalid/expired, or user deactivated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "notifications"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "access_token": []
+          }
+        ]
+      }
+    },
+    "/api/notifications/read-all": {
+      "post": {
+        "operationId": "NotificationsController_readAll",
+        "summary": "Mark all my notifications as read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "updated": 3
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed (unknown/invalid fields, bad id, bad query)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, token invalid/expired, or user deactivated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "notifications"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "access_token": []
+          }
+        ]
+      }
+    },
+    "/api/notifications/{id}/read": {
+      "patch": {
+        "operationId": "NotificationsController_read",
+        "summary": "Mark one of my notifications as read (another user's is a 404)",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "400": {
+            "description": "Validation failed (unknown/invalid fields, bad id, bad query)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, token invalid/expired, or user deactivated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (also returned for records owned by someone else)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "notifications"
         ],
         "security": [
           {
@@ -1523,6 +1859,60 @@
           },
           "404": {
             "description": "Not found (also returned for records owned by someone else)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "companies"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "access_token": []
+          }
+        ]
+      }
+    },
+    "/api/companies/import": {
+      "post": {
+        "operationId": "CompaniesController_importCsv",
+        "summary": "Validate or import companies from CSV text",
+        "description": "Validate (dryRun: true) or import (dryRun: false) a CSV file sent as text. Columns are the ones the export writes (headers are case-insensitive; aliases accepted). All-or-nothing: with dryRun false, any row error means 400 and nothing is written. Max 1,000 rows and 1 MB. Row numbers are spreadsheet rows (header = 1).",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportCsvDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{ total, valid, imported, errors, warnings, columns, preview }"
+          },
+          "400": {
+            "description": "Validation failed (unknown/invalid fields, bad id, bad query)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, token invalid/expired, or user deactivated",
             "content": {
               "application/json": {
                 "schema": {
@@ -2085,6 +2475,60 @@
           },
           "404": {
             "description": "Not found (also returned for records owned by someone else)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "contacts"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "access_token": []
+          }
+        ]
+      }
+    },
+    "/api/contacts/import": {
+      "post": {
+        "operationId": "ContactsController_importCsv",
+        "summary": "Validate or import contacts from CSV text",
+        "description": "Validate (dryRun: true) or import (dryRun: false) a CSV file sent as text. Columns are the ones the export writes (headers are case-insensitive; aliases accepted). All-or-nothing: with dryRun false, any row error means 400 and nothing is written. Max 1,000 rows and 1 MB. Row numbers are spreadsheet rows (header = 1).",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportCsvDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{ total, valid, imported, errors, warnings, columns, preview }"
+          },
+          "400": {
+            "description": "Validation failed (unknown/invalid fields, bad id, bad query)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, token invalid/expired, or user deactivated",
             "content": {
               "application/json": {
                 "schema": {
@@ -3697,6 +4141,86 @@
         ]
       }
     },
+    "/api/dashboard/trends": {
+      "get": {
+        "operationId": "DashboardController_trends",
+        "summary": "Sales trend per day/week/month bucket (new leads, won value, lost) for the same range and scoping as the summary.",
+        "parameters": [
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "Range start (YYYY-MM-DD, UTC). Default: 29 days before `to`",
+            "schema": {
+              "example": "2025-06-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Range end, inclusive through end of day (YYYY-MM-DD, UTC). Default: today",
+            "schema": {
+              "example": "2025-06-30",
+              "type": "string"
+            }
+          },
+          {
+            "name": "ownerId",
+            "required": false,
+            "in": "query",
+            "description": "Admin only: show one rep's numbers. Ignored (forced to yourself) for sales reps",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardTrendsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed (unknown/invalid fields, bad id, bad query)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, token invalid/expired, or user deactivated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "dashboard"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "access_token": []
+          }
+        ]
+      }
+    },
     "/api/ai/leads/{id}/summary": {
       "post": {
         "operationId": "AiController_summary",
@@ -3985,6 +4509,23 @@
         },
         "required": [
           "isActive"
+        ]
+      },
+      "ImportCsvDto": {
+        "type": "object",
+        "properties": {
+          "csv": {
+            "type": "string",
+            "description": "The whole file as text (UTF-8). Max 1 MB and 1,000 data rows."
+          },
+          "dryRun": {
+            "type": "boolean",
+            "description": "true: only validate and report. false: import, all or nothing."
+          }
+        },
+        "required": [
+          "csv",
+          "dryRun"
         ]
       },
       "CreateLeadDto": {
@@ -4826,6 +5367,70 @@
           "deals",
           "tasks",
           "reps"
+        ]
+      },
+      "TrendPointDto": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "example": "2025-06-02",
+            "description": "First day of the bucket inside the range (YYYY-MM-DD, UTC)"
+          },
+          "end": {
+            "type": "string",
+            "example": "2025-06-08",
+            "description": "Last day of the bucket inside the range, inclusive"
+          },
+          "newLeads": {
+            "type": "number",
+            "description": "Leads created (createdAt) in the bucket, archived excluded"
+          },
+          "wonCount": {
+            "type": "number",
+            "description": "Deals WON with closedAt in the bucket"
+          },
+          "wonValue": {
+            "type": "number",
+            "description": "Value of those deals"
+          },
+          "lostCount": {
+            "type": "number",
+            "description": "Deals LOST with closedAt in the bucket"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "newLeads",
+          "wonCount",
+          "wonValue",
+          "lostCount"
+        ]
+      },
+      "DashboardTrendsDto": {
+        "type": "object",
+        "properties": {
+          "bucket": {
+            "type": "string",
+            "enum": [
+              "day",
+              "week",
+              "month"
+            ],
+            "description": "day when the range is <= 31 days, ISO week (Monday, UTC) when <= 26 weeks, else month"
+          },
+          "points": {
+            "description": "Every bucket of the range in order, zero-filled",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrendPointDto"
+            }
+          }
+        },
+        "required": [
+          "bucket",
+          "points"
         ]
       },
       "EmailDraftDto": {

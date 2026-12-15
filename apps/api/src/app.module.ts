@@ -13,6 +13,7 @@ import { TasksModule } from './tasks/tasks.module';
 import { ActivitiesModule } from './activities/activities.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { AutomationModule } from './automation/automation.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { AiModule } from './ai/ai.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
@@ -46,6 +47,7 @@ import { envInt, throttleMessage } from './common/throttle.config';
     ActivitiesModule,
     DashboardModule,
     AutomationModule,
+    NotificationsModule,
     AiModule,
   ],
   providers: [

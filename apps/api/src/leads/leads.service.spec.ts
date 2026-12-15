@@ -7,6 +7,7 @@ const admin = { id: 'admin-1', email: 'a@x.co', name: 'Admin', role: Role.ADMIN 
 
 describe('LeadsService business rules', () => {
   let prisma: any;
+  let notifications: any;
   let service: LeadsService;
 
   beforeEach(() => {
@@ -18,7 +19,8 @@ describe('LeadsService business rules', () => {
       // Run the transaction callback against the same mock
       $transaction: jest.fn((fn: any) => fn(prisma)),
     };
-    service = new LeadsService(prisma, { onLeadStatusChanged: jest.fn() } as any);
+    notifications = { leadAssigned: jest.fn() };
+    service = new LeadsService(prisma, { onLeadStatusChanged: jest.fn() } as any, notifications);
   });
 
   it('forces the owner to the rep when a rep creates a lead without ownerId', async () => {
@@ -63,6 +65,19 @@ describe('LeadsService business rules', () => {
     prisma.lead.findFirst.mockResolvedValue({ id: 'l1', ownerId: 'u9', status: 'NEW' });
     await service.update('l1', { name: 'B' }, admin);
     expect(prisma.lead.update.mock.calls[0][0].data.ownerId).toBe('u9');
+  });
+
+  it('notifies the new owner only when the owner changed', async () => {
+    prisma.lead.findFirst.mockResolvedValue({ id: 'l1', ownerId: 'rep-1', status: 'NEW' });
+    prisma.lead.update.mockResolvedValue({ id: 'l1', ownerId: 'rep-1' });
+    await service.update('l1', { name: 'B' }, admin);
+    expect(notifications.leadAssigned).not.toHaveBeenCalled();
+
+    prisma.user.findUnique.mockResolvedValue({ id: 'u9', isActive: true });
+    prisma.lead.update.mockResolvedValue({ id: 'l1', ownerId: 'u9' });
+    await service.update('l1', { ownerId: 'u9' }, admin);
+    expect(notifications.leadAssigned).toHaveBeenCalledTimes(1);
+    expect(notifications.leadAssigned.mock.calls[0][2]).toBe('admin-1');
   });
 
   it('findAccessibleOrThrow scopes reps to their own leads and returns 404 otherwise', async () => {

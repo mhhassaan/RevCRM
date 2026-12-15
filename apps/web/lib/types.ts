@@ -60,6 +60,16 @@ export interface Lead {
   company: IdName | null;
 }
 
+/** A row of GET /leads: the lead plus its computed score summary and next follow-up. */
+export interface LeadListItem extends Lead {
+  score: { value: number; band: ScoreBand };
+  nextFollowUp: NextFollowUp | null;
+}
+
+export type ScoreBand = "HOT" | "WARM" | "COLD";
+export interface NextFollowUp { taskId: string; title: string; dueDate: string; isOverdue: boolean }
+export interface LeadScoreDetail { score: number; band: ScoreBand; factors: { label: string; points: number }[] }
+
 // ---------- Deals, tasks, activities ----------
 export type TaskStatus = "PENDING" | "COMPLETED" | "CANCELLED";
 export type ActivityType = "NOTE" | "CALL" | "EMAIL" | "MEETING";
@@ -142,6 +152,8 @@ export interface DealSummary {
 }
 
 export interface LeadDetail extends Lead {
+  score: LeadScoreDetail;
+  nextFollowUp: NextFollowUp | null;
   contact: { id: string; firstName: string; lastName: string; email: string | null } | null;
   deals: DealSummary[];
   activities: ActivityItem[];
@@ -236,6 +248,20 @@ export interface DashboardSummary {
   reps: DashboardRep[];
 }
 
+// ---------- Dashboard trends (GET /api/dashboard/trends) ----------
+export interface TrendPoint {
+  start: string; // YYYY-MM-DD (first day inside the range)
+  end: string; // inclusive
+  newLeads: number;
+  wonCount: number;
+  wonValue: number;
+  lostCount: number;
+}
+export interface DashboardTrends {
+  bucket: "day" | "week" | "month";
+  points: TrendPoint[];
+}
+
 // ---------- Kanban board (GET /api/deals/board) ----------
 export interface BoardCard {
   id: string;
@@ -259,4 +285,18 @@ export interface BoardColumn {
 
 export interface DealBoard {
   columns: BoardColumn[];
+}
+
+export type NotificationType = "LEAD_ASSIGNED" | "TASK_ASSIGNED" | "DEAL_STAGE_CHANGED" | "AUTOMATION_TASK_CREATED";
+export interface AppNotification {
+  id: string;
+  type: NotificationType;
+  title: string;
+  body: string | null;
+  leadId: string | null;
+  dealId: string | null;
+  taskId: string | null;
+  actor: { id: string; name: string } | null;
+  readAt: string | null;
+  createdAt: string;
 }

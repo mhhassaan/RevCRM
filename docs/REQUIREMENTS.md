@@ -147,8 +147,8 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 
 | Requirement | Status | Where |
 |---|---|---|
-| Unit tests | ✅ | `npm test`: 12 suites, 116 tests (`api/**/*.spec.ts`) |
-| Integration / e2e tests against a real DB | ✅ | `npm run test:e2e`: 7 suites, 110 tests (`apps/api/test/`) |
+| Unit tests | ✅ | `npm test`: 17 suites, 189 tests (`api/**/*.spec.ts`) |
+| Integration / e2e tests against a real DB | ✅ | `npm run test:e2e`: 10 suites, 161 tests (`apps/api/test/`) |
 | Auth, validation, ownership, business rules covered | ✅ | see README "Testing" |
 | AI tested with a mock provider, including failures | ✅ | timeout, provider error, invalid output, no PII |
 | Automation idempotency tested (incl. concurrency) | ✅ | `ai-automation.e2e-spec.ts`, `automation.service.spec.ts` |
@@ -175,6 +175,7 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 |---|---|
 | Kanban board for deals | ✅ `GET /deals/board`, `DealsBoard.tsx` (drag & drop, keyboard, "Move to" menu); e2e `kanban-export.e2e-spec.ts` |
 | CSV export | ✅ `/leads|deals|tasks|contacts|companies/export`, shared filter builders, formula-injection protection |
-| CSV import | ➖ not implemented (export only) |
-| Lead scoring | ➖ |
-| Dashboard charts (the dashboard uses cards, bars and tables) | ➖ |
+| In-app notifications | ✅ `NotificationsService` (written in the causing transaction), `/notifications` endpoints, `NotificationBell.tsx`; e2e `notifications.e2e-spec.ts`; no retention policy |
+| CSV import | ✅ `POST /leads|contacts|companies/import` (`{ csv, dryRun }`), `api/src/common/utils/csv-parse.ts` + `csv-import.ts`, row-level report, all-or-nothing commit; web `components/crm/ImportCsvButton.tsx` |
+| Lead scoring | ✅ computed on read, explained by factors (`lead-score.ts`, unit + `lead-score.e2e-spec.ts`); plus computed next follow-up and a follow-up filter |
+| Sales trend charts | ✅ `GET /dashboard/trends` (`api/dashboard/trends.ts`), `web/components/charts/BarChart.tsx`; unit `trends.spec.ts`, e2e `dashboard.e2e-spec.ts` |

@@ -2,18 +2,19 @@
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useCurrentUser } from "@/components/AppShell";
+import { ImportCsvButton } from "@/components/crm/ImportCsvButton";
 import { ExportCsvButton } from "@/components/crm/ExportCsvButton";
 import { LeadForm } from "@/components/crm/LeadForm";
 import { PageHeader } from "@/components/PageHeader";
 import { Alert, Button, Dot, Icon, Kbd, Modal, Pagination, Popover, Segmented, Select, SkeletonRows, useToast } from "@/components/ui";
-import { formatRelative, PRIORITY_LABEL, SOURCE_LABEL, STATUS_COLOR, STATUS_LABEL, toOptions } from "@/lib/format";
+import { BAND_COLOR, BAND_LABEL, FOLLOW_UP_LABEL, formatFollowUp, PRIORITY_LABEL, SOURCE_LABEL, STATUS_COLOR, STATUS_LABEL, toOptions } from "@/lib/format";
 import { useApi, useOnNewParam, useUrlState } from "@/lib/hooks";
-import { onLeadsChanged } from "@/lib/leads";
-import type { Lead, Paginated, UserOption } from "@/lib/types";
+import { notifyLeadsChanged, onLeadsChanged } from "@/lib/leads";
+import type { LeadListItem, Paginated, UserOption } from "@/lib/types";
 import { faChevronDown, faFilter, faMagnifyingGlass, faPlus, faXmark } from "@fortawesome/free-solid-svg-icons";
 
 const PAGE_SIZE = 15;
-const LIST_PARAMS = ["search", "status", "source", "priority", "ownerId", "archived", "sortBy", "sortOrder", "page"];
+const LIST_PARAMS = ["search", "status", "source", "priority", "followUp", "ownerId", "archived", "sortBy", "sortOrder", "page"];
 
 export default function LeadsLayout({ children }: { children: ReactNode }) {
   // useSearchParams needs a Suspense boundary in the App Router
@@ -54,11 +55,12 @@ function LeadsShell({ children }: { children: ReactNode }) {
   const status = url.get("status");
   const archived = url.get("archived") === "1";
 
-  const leads = useApi<Paginated<Lead>>("/leads", {
+  const leads = useApi<Paginated<LeadListItem>>("/leads", {
     search: url.get("search"),
     status,
     source: url.get("source"),
     priority: url.get("priority"),
+    followUp: url.get("followUp"),
     ownerId: isAdmin ? url.get("ownerId") : undefined,
     includeArchived: archived ? true : undefined,
     sortBy, sortOrder, page, pageSize: PAGE_SIZE,
@@ -68,7 +70,7 @@ function LeadsShell({ children }: { children: ReactNode }) {
 
   // The export follows the list's filters and sort (no paging)
   const exportQuery = {
-    search: url.get("search"), status, source: url.get("source"), priority: url.get("priority"),
+    search: url.get("search"), status, source: url.get("source"), priority: url.get("priority"), followUp: url.get("followUp"),
     ownerId: isAdmin ? url.get("ownerId") : undefined,
     includeArchived: archived ? true : undefined,
     sortBy, sortOrder,
@@ -82,7 +84,7 @@ function LeadsShell({ children }: { children: ReactNode }) {
   const rows = useMemo(() => leads.data?.data ?? [], [leads.data]);
   const total = leads.data?.meta.total ?? 0;
 
-  const filterCount = ["source", "priority", "ownerId"].filter((k) => url.get(k)).length + (archived ? 1 : 0);
+  const filterCount = ["source", "priority", "followUp", "ownerId"].filter((k) => url.get(k)).length + (archived ? 1 : 0);
   const hasFilters = !!(url.get("search") || status || filterCount);
   const keepSp = () => {
     const next = new URLSearchParams();
@@ -94,7 +96,7 @@ function LeadsShell({ children }: { children: ReactNode }) {
 
   function clearAll() {
     setSearchText("");
-    url.set({ search: "", status: "", source: "", priority: "", ownerId: "", archived: "", page: "" });
+    url.set({ search: "", status: "", source: "", priority: "", followUp: "", ownerId: "", archived: "", page: "" });
   }
 
   // J / K move through the list, Enter focuses the detail, / jumps to search
@@ -128,6 +130,7 @@ function LeadsShell({ children }: { children: ReactNode }) {
   const chips: { key: string; label: string }[] = [];
   if (url.get("source")) chips.push({ key: "source", label: `Source: ${SOURCE_LABEL[url.get("source") as keyof typeof SOURCE_LABEL] ?? url.get("source")}` });
   if (url.get("priority")) chips.push({ key: "priority", label: `Priority: ${PRIORITY_LABEL[url.get("priority") as keyof typeof PRIORITY_LABEL] ?? url.get("priority")}` });
+  if (url.get("followUp")) chips.push({ key: "followUp", label: `Follow-up: ${FOLLOW_UP_LABEL[url.get("followUp") as keyof typeof FOLLOW_UP_LABEL] ?? url.get("followUp")}` });
   if (isAdmin && url.get("ownerId")) chips.push({ key: "ownerId", label: `Owner: ${users.data?.find((u) => u.id === url.get("ownerId"))?.name ?? "..."}` });
   if (archived) chips.push({ key: "archived", label: "Archived included" });
 
@@ -137,6 +140,7 @@ function LeadsShell({ children }: { children: ReactNode }) {
     <div className="flex h-full min-h-0">
       <PageHeader title="Leads" actions={<>
         <ExportCsvButton path="/leads/export" query={exportQuery} />
+        <ImportCsvButton entity="leads" noun="lead" onImported={() => { notifyLeadsChanged(); }} />
         <Button icon={faPlus} onClick={() => setShowCreate(true)}>New lead</Button>
       </>} />
 
@@ -172,6 +176,7 @@ function LeadsShell({ children }: { children: ReactNode }) {
                 <div className="space-y-2.5">
                   <Select label="Source" value={url.get("source")} onChange={(e) => url.set({ source: e.target.value, page: "" })} options={withAny("Any source", SOURCE_LABEL)} />
                   <Select label="Priority" value={url.get("priority")} onChange={(e) => url.set({ priority: e.target.value, page: "" })} options={withAny("Any priority", PRIORITY_LABEL)} />
+                  <Select label="Follow-up" value={url.get("followUp")} onChange={(e) => url.set({ followUp: e.target.value, page: "" })} options={withAny("Any follow-up", FOLLOW_UP_LABEL)} />
                   {isAdmin && (
                     <Select label="Owner" value={url.get("ownerId")} onChange={(e) => url.set({ ownerId: e.target.value, page: "" })}
                       options={[{ value: "", label: "Anyone" }, ...(users.data ?? []).map((u) => ({ value: u.id, label: u.name }))]} />
@@ -248,12 +253,15 @@ function LeadsShell({ children }: { children: ReactNode }) {
                       role="option"
                       aria-selected={on}
                       onClick={() => { open(l.id); }}
-                      className={`grid h-9 cursor-pointer grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_8px_76px] items-center gap-2.5 border-b border-slate-100 px-3 ${on ? "bg-indigo-50" : "hover:bg-slate-50"} ${l.archivedAt ? "text-slate-400" : ""}`}
+                      className={`grid h-9 cursor-pointer grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_28px_112px_8px] items-center gap-2.5 border-b border-slate-100 px-3 ${on ? "bg-indigo-50" : "hover:bg-slate-50"} ${l.archivedAt ? "text-slate-400" : ""}`}
                     >
                       <span className={`truncate font-medium ${l.archivedAt ? "" : "text-slate-900"}`}>{l.name}</span>
                       <span className={`truncate ${l.archivedAt ? "" : "text-slate-500"}`}>{l.company?.name ?? l.companyName ?? ""}</span>
+                      <span className="inline-flex items-center justify-end gap-1 text-xs tabular-nums text-slate-700" title={`Score ${l.score.value}, ${BAND_LABEL[l.score.band].toLowerCase()}`}><Dot color={BAND_COLOR[l.score.band]} className="size-1.5" /><span className="sr-only">{BAND_LABEL[l.score.band]}, score </span>{l.score.value}</span>
+                      <span className={`truncate text-right text-xs ${l.nextFollowUp?.isOverdue ? "text-warn" : "text-slate-500"}`}>
+                        {l.archivedAt ? "Archived" : l.nextFollowUp ? formatFollowUp(l.nextFollowUp.dueDate, l.nextFollowUp.isOverdue) : ""}
+                      </span>
                       <Dot color={STATUS_COLOR[l.status]} />
-                      <span className="truncate text-right text-xs text-slate-500">{l.archivedAt ? "Archived" : formatRelative(l.updatedAt)}</span>
                     </div>
                   );
                 })}

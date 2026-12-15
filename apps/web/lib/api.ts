@@ -2,7 +2,7 @@ import type { ApiErrorBody } from "./types";
 
 /** Error thrown for any non-2xx response; `messages` is always an array for easy display. */
 export class ApiError extends Error {
-  constructor(public status: number, public messages: string[]) {
+  constructor(public status: number, public messages: string[], public report?: unknown) {
     super(messages.join(", "));
   }
 }
@@ -42,7 +42,7 @@ async function toApiError(res: Response, path: string): Promise<ApiError> {
     /* non-JSON error body */
   }
   const msg = body.message ?? res.statusText ?? "Something went wrong";
-  return new ApiError(res.status, Array.isArray(msg) ? msg : [msg]);
+  return new ApiError(res.status, Array.isArray(msg) ? msg : [msg], (body as { report?: unknown }).report);
 }
 
 /** Tiny fetch wrapper: same-origin /api (proxied to Nest), sends the cookie, parses errors. */

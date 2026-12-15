@@ -19,13 +19,17 @@ Built as an internship project: NestJS + Prisma + PostgreSQL API, Next.js web ap
 - **Companies & contacts:** shared directory with search and pagination, links between leads, contacts and companies; reps edit only what they created.
 - **Deals:** linked to a lead, value in money, stage pipeline (New opportunity, In discussion, Proposal, Negotiation, Won, Lost) with a stage stepper, stage-change note, full stage history and `closedAt` handling.
 - **Kanban board:** the Deals page has a Table / Board toggle (`?view=board`). One column per stage with count and total value; drag a card to another column (mouse or keyboard, Shift+Left/Right) or use the card's "Move to" menu. Dropping on Won / Lost asks for confirmation with an optional note. Open columns show the 50 most recently updated deals, Won / Lost only deals closed in the last 90 days (20 cards).
-- **CSV export:** an "Export CSV" button on Leads, Deals (table view), Tasks, Contacts and Companies downloads exactly the rows the current filters show (max 5,000). **Import is not implemented** (export only).
+- **CSV export:** an "Export CSV" button on Leads, Deals (table view), Tasks, Contacts and Companies downloads exactly the rows the current filters show (max 5,000).
+- **CSV import:** an "Import CSV" button next to the New button on Leads, Contacts and Companies. Pick or drop a `.csv` (or download the template); a dry run reports `N rows ready` or the problems per row and column (Row, Column, Problem), warnings for ignored columns and a preview. "Import N rows" is enabled only when there are no errors and writes everything in one transaction (all or nothing). Files exported by the app import back unchanged. Limits: 1,000 rows, 1 MB. API: `POST /api/{leads,contacts,companies}/import` with `{ csv, dryRun }`.
+- **Lead scoring:** every lead has a 0-100 score (Hot / Warm / Cold) with a plain-sentence explanation (each factor and its points) built only from CRM data: status, priority, source, recent activity, open deals and overdue tasks. No AI, nothing stored. Shown as a dot and number in the Leads list and as a factor list on the lead detail. Leads also show a computed **next follow-up** (earliest pending task) and can be filtered by follow-up (overdue / due this week / none); the CSV export has a Next follow-up column.
 - **Tasks & activities:** tasks with due dates (Upcoming / Overdue / All tabs, complete/cancel/reopen), notes/calls/emails/meetings logged on leads and deals.
 - **Dashboard:** date-range filter (presets or custom), new leads, won value/count, win rate, lead status breakdown, open pipeline by stage, pending/overdue tasks, recent activity feed, per-rep table; admin sees everything, a rep sees only their own numbers.
+- **Sales trend charts:** the dashboard has two hand-written SVG bar charts, Won revenue and New leads, bucketed per day (range up to 31 days), ISO week (up to 26 weeks) or month, following the date range and the rep filter. `GET /api/dashboard/trends` uses the same range parsing, UTC days and role scoping as the summary; the sum of the won bars equals "Won in range". Hover or use the arrow keys for exact values; a hidden table gives screen readers every bucket.
 - **Interface:** collapsible sidebar (button or `[`), list and detail side by side for leads, deals, contacts and companies (J/K to move, Enter to open, `/` to search), and a Ctrl/Cmd+K command palette to find any record, create one or jump to a page. Filters and pagination live in the URL, so reloads and shared links keep them.
 - **AI assistant:** lead summary with suggested follow-ups, and an editable email draft (purpose/tone/instructions). Nothing is sent and no CRM record is changed by AI.
 - **Automation:** lead becomes *Qualified* -> follow-up task due in 2 days, created once per lead, atomically and safe against duplicate/concurrent requests.
-- **Quality:** Swagger docs, 116 unit + 110 end-to-end tests, consistent error format, seed data.
+- **In-app notifications:** a bell in the top bar with an unread count (polled every 60 s and on window focus) and a popover with the latest 10. Notified: the new owner of a lead assigned by someone else, the assignee of a task created/reassigned by someone else, a deal owner when someone else moves the deal's stage (from/to in the title), and the assignee of the Qualified automation's follow-up task. You are never notified about your own actions. Click a row to mark it read and open the lead, deal or task list; "Mark all read" clears the rest. API: `GET /notifications`, `GET /notifications/unread-count`, `PATCH /notifications/:id/read`, `POST /notifications/read-all` (own notifications only; someone else's id is a 404).
+- **Quality:** Swagger docs, 189 unit + 161 end-to-end tests, consistent error format, seed data.
 
 ## Tech stack
 
@@ -213,8 +217,8 @@ The seed contains 6 companies, 12 contacts, 30 leads in all statuses, 14 deals a
 ## Testing
 
 ```bash
-npm test              # unit tests: 12 suites, 116 tests, no database needed
-npm run test:e2e      # end-to-end tests: 7 suites, 110 tests, need PostgreSQL (crm_test)
+npm test              # unit tests: 17 suites, 189 tests, no database needed
+npm run test:e2e      # end-to-end tests: 10 suites, 161 tests, need PostgreSQL (crm_test)
 ```
 
 **Safety guard:** the e2e global setup resets the database named in `apps/api/.env.test` (`prisma migrate reset`). It refuses to run unless that `DATABASE_URL` contains `crm_test`, so it can never wipe your dev database. Test workers also load `.env.test` instead of `.env`.
@@ -227,7 +231,7 @@ npm run test:e2e      # end-to-end tests: 7 suites, 110 tests, need PostgreSQL (
 - Deal stage rules: allowed transitions, `closedAt` set / cleared.
 - Dashboard: UTC date-range resolution, inclusive `to`, validation.
 - AI: prompt context building (fields included, newest activities, truncation, "unknown" for missing data, **never email/phone**), response parsing/validation, DeepSeek provider with mocked `fetch` (missing key -> 503, timeout -> 504, non-2xx and garbage -> 502).
-- CSV util (RFC 4180 quoting, injection prefix, BOM/CRLF, row cap) and the pure board assembly.
+- CSV util (RFC 4180 quoting, injection prefix, BOM/CRLF, row cap), the CSV parser and import normalisation (headers, aliases, enums, formula guard, row limits) and the pure board assembly.
 - Automation: transition detection (only into Qualified), assignee choice, duplicate event creates nothing.
 
 **End-to-end tests** (full Nest app + Supertest + real PostgreSQL):
@@ -256,9 +260,9 @@ No test calls the real DeepSeek API. The web app has no automated tests; it is v
 |---|---|
 | auth | `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` |
 | users (admin) | `GET/POST /users`, `PATCH /users/:id`, `PATCH /users/:id/status`, `GET /users/options` (any user) |
-| leads | `GET/POST /leads`, `GET /leads/export` (CSV), `GET/PATCH /leads/:id`, `POST /leads/:id/archive`, `/restore` |
-| companies | `GET/POST /companies`, `GET /companies/export` (CSV), `GET/PATCH /companies/:id`, `POST .../archive`, `/restore` |
-| contacts | `GET/POST /contacts`, `GET /contacts/export` (CSV), `GET/PATCH /contacts/:id`, `POST .../archive`, `/restore` |
+| leads | `GET/POST /leads`, `GET /leads/export` (CSV), `POST /leads/import`, `GET/PATCH /leads/:id`, `POST /leads/:id/archive`, `/restore` |
+| companies | `GET/POST /companies`, `GET /companies/export` (CSV), `POST /companies/import`, `GET/PATCH /companies/:id`, `POST .../archive`, `/restore` |
+| contacts | `GET/POST /contacts`, `GET /contacts/export` (CSV), `POST /contacts/import`, `GET/PATCH /contacts/:id`, `POST .../archive`, `/restore` |
 | deals | `GET/POST /deals`, `GET /deals/board` (Kanban), `GET /deals/export` (CSV), `GET/PATCH /deals/:id`, `PATCH /deals/:id/stage`, `POST .../archive`, `/restore` |
 | tasks | `GET/POST /tasks`, `GET /tasks/export` (CSV), `PATCH /tasks/:id` |
 | activities | `GET/POST /activities` |
@@ -312,7 +316,11 @@ List endpoints return `{ "data": [...], "meta": { "page", "pageSize", "total", "
 
 **Deal stage history and `closedAt`.** Moving a deal updates the stage, writes a `DealStageHistory` row, sets or clears `closedAt` (set for Won/Lost, cleared on reopen) and optionally adds a note activity, all in **one database transaction**; the history can never disagree with the deal. Creating a deal writes the first history row (from = null).
 
+**Lead score is computed, not stored.** `scoreLead()` (`apps/api/src/leads/lead-score.ts`) is a pure function, so the score can never be stale and there is no column or backfill. Weights: status New 10 / Contacted 20 / Qualified 30 / Converted 35; priority High 15 / Medium 8 / Low 0; source Referral 10 / Website 6 / Social media 4 / Other 2; +4 per activity in the last 14 days (max +16); an open deal +10, +5 more when open deals total $25,000 or more; -5 per overdue pending task (max -15); -10 with no activity for 30+ days on a lead older than 30 days. Clamped to 0-100 (the best possible lead scores 91); Lost leads are 0 with the single factor "Lead is lost". Hot >= 70, Warm >= 40, else Cold. The list loads the page's signals with relation `_count` and small nested selects in the same query (a constant number of queries, never one per row) and returns only `{ value, band }`; the detail reuses the activities, deals and tasks it already loads and returns the factors. Because it is computed on read, the score is not sortable or filterable server-side. The follow-up filter uses the lead's pending tasks and lives in the shared `buildWhere`, so the CSV export honours it.
+
 **Kanban board reuses the stage endpoint.** `GET /deals/board` is read-only (one `groupBy` for counts/values plus one `findMany` per column, sent in parallel). Moving a card calls the existing `PATCH /deals/:id/stage`, so stage history, `closedAt` and the note activity stay in one transaction in one place; the board only updates the UI optimistically and rolls back (with an error message) if the API refuses. Won / Lost columns cover only the last 90 days so the board stays about the current pipeline; their count and value describe exactly that window, and open columns count every open deal even when only 50 cards are shown.
+
+**CSV import: same rules as the forms, all or nothing.** Each row is turned into the create DTO (`CreateLeadDto` / `CreateContactDto` / `CreateCompanyDto`) and validated with class-validator, so the import and the forms cannot disagree; errors are reported per spreadsheet row (header = row 1) and column. Headers are case-insensitive, accept the export's headers plus a few aliases, unknown columns only warn, and the export-only columns (Created, Archived, Next follow-up, Contacts) are ignored (rows come in as active records). Values accept labels or enum codes (`Social media` / `SOCIAL_MEDIA`) and the export's leading `'` formula guard is removed. Leads: `Company` links an existing company by name (case-insensitive), otherwise stays free text; `Owner` is an email or name, empty means the importer, only admins can assign others or leave a lead `Unassigned`. Contacts need an existing company; duplicate emails (leads, contacts) or names (companies, also against existing ones) in the file are row errors. Commit re-validates, then writes in one transaction; leads go through the same `createInTx` as `POST /leads`, so Qualified rows get their follow-up task exactly once. The text is sent as JSON, so the three import routes get a 2 MB body limit (everything else keeps Nest's 100 kb); the 1 MB text and 1,000 row limits are enforced with a 400. Money columns are not handled because none of these entities has one. A failed commit returns 400 with the report in a `report` field of the error body.
 
 **CSV export: shared filters, safe cells.** Each list service builds its Prisma `where` (ownership scope included) and `orderBy` in one method used by both the list and the export, so a file can never contain rows the list would not show (a rep exports only what they can see). Files are UTF-8 with BOM (Excel), CRLF lines, RFC 4180 quoting, readable labels, ISO dates and money with 2 decimals, capped at 5,000 rows (`X-Export-Truncated: true` when cut). Text cells starting with `=`, `+`, `-`, `@`, tab or CR get a leading `'` (OWASP CSV-injection guidance), because lead names, notes and similar fields are user-entered and would otherwise run as formulas in Excel; numbers are untouched. Side effect: a phone like `+1555...` is exported as `'+1555...`.
 
@@ -326,11 +334,15 @@ List endpoints return `{ "data": [...], "meta": { "page", "pageSize", "total", "
 
 **Validation and errors.** A global `ValidationPipe` with `whitelist` and `forbidNonWhitelisted` rejects unknown fields (no mass-assignment) and transforms types; route ids are validated with `ParseUUIDPipe`. One exception filter produces the same body for every error, maps Prisma errors (`P2025` -> 404, `P2002` -> 409, `P2003` -> 400), and turns unknown errors into a generic 500 with **no stack trace** in the response.
 
+**Notifications.** `NotificationsService` writes each notification with the caller's transaction client, in the same transaction as the change that causes it, so a rolled-back change leaves nothing behind and the automation notifies only when its idempotency row was actually inserted (one per run). Links are nullable FKs (`leadId`/`dealId`/`taskId`) with cascade, so they keep referential integrity; records are archived, never deleted, so links do not dangle. A lead notification fires when the owner changes (not on every edit). Polling instead of websockets keeps the API stateless. There is no retention policy: read notifications stay forever (a cleanup job for old read rows would be the next step).
+
+**Trend charts.** Buckets are computed in PostgreSQL (`date_trunc` on the UTC timestamps, two parameterised `$queryRaw` queries for the whole range), then merged into a zero-filled list so every bucket exists. Edge buckets are clipped to the selected range, and ranges needing more than 400 buckets are rejected. No chart library: two small SVG components keep the bundle small and match the UI.
+
 **Money.** Deal values are `Decimal(12,2)` in PostgreSQL (no floating-point rounding errors) with a `CHECK (value >= 0)`; the API converts them to numbers for JSON.
 
 ## Optional features not implemented
 
-CSV **import** (export is done), lead scoring and dashboard charts were out of scope (the dashboard uses cards, bars and tables).
+More automation rules (only Lead to Qualified creates a follow-up task today) are not implemented yet.
 
 ## Troubleshooting
 
