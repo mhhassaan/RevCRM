@@ -198,7 +198,7 @@ Synthetic data only; created by `npm run db:seed`.
 | Sales rep | `sara@crm.local` | `Sales123!` |
 | Sales rep | `omar@crm.local` | `Sales123!` |
 
-The seed contains 6 companies, 12 contacts, ~30 leads in all statuses, ~12 deals across all stages (some won in the last 60 days) with stage history, tasks (some overdue) and activity notes.
+The seed contains 6 companies, 12 contacts, 30 leads in all statuses, 14 deals across all stages (some won in the last 60 days) with stage history, tasks (some overdue) and activity notes.
 
 ## Testing
 
