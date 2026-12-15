@@ -152,6 +152,7 @@ function TasksList() {
                   <Td>
                     <span className={t.isOverdue ? "font-medium text-red-700" : ""}>{formatDateTime(t.dueDate)}</span>
                     {t.isOverdue && <span className="ml-2"><Badge tone="red">Overdue</Badge></span>}
+                    {t.source === "AUTOMATION" && <span className="ml-2"><Badge tone="purple">Automation</Badge></span>}
                   </Td>
                   <Td><LinkedRecord task={t} /></Td>
                   <Td>{t.assignee.name}</Td>
