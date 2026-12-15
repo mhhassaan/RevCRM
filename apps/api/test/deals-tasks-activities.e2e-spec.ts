@@ -349,6 +349,31 @@ describe('Deals, Tasks, Activities (e2e)', () => {
       await post('/api/activities', admin, { body: 'ok', leadId: leadB.id }).expect(201);
       expect((await get(`/api/activities?leadId=${leadB.id}`, repB)).body.data).toHaveLength(1);
     });
+
+    it('recent feed: rep sees only activities on own leads/deals, admin sees all, archived parents hidden', async () => {
+      const dealA = await newDeal(repA, leadA.id);
+      const dealB = await newDeal(repB, leadB.id);
+      await post('/api/activities', repA, { body: 'A lead note', leadId: leadA.id }).expect(201);
+      await post('/api/activities', repA, { body: 'A deal note', dealId: dealA.id }).expect(201);
+      await post('/api/activities', repB, { body: 'B lead note', leadId: leadB.id }).expect(201);
+      await post('/api/activities', repB, { body: 'B deal note', dealId: dealB.id }).expect(201);
+
+      const mine = (await get('/api/activities/recent', repA).expect(200)).body;
+      expect(mine.map((a: any) => a.body)).toEqual(['A deal note', 'A lead note']);
+      expect(mine[0]).toMatchObject({ deal: { id: dealA.id, title: 'Big deal' }, author: { name: 'repa' } });
+      expect(mine[1]).toMatchObject({ lead: { id: leadA.id, name: 'Lead A' } });
+
+      const all = (await get('/api/activities/recent?limit=3', admin).expect(200)).body;
+      expect(all).toHaveLength(3);
+      expect(all[0].body).toBe('B deal note');
+
+      await prisma.lead.update({ where: { id: leadB.id }, data: { archivedAt: new Date() } });
+      expect((await get('/api/activities/recent', repB)).body.map((a: any) => a.body)).toEqual(['B deal note']);
+
+      await get('/api/activities/recent?limit=0', repA).expect(400);
+      await get('/api/activities/recent?limit=51', repA).expect(400);
+      await http().get('/api/activities/recent').expect(401);
+    });
   });
 
   it('requires authentication on all new endpoints', async () => {
