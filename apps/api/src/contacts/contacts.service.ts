@@ -54,6 +54,12 @@ export class ContactsService {
           select: { id: true, title: true, stage: true, value: true, ownerId: true },
           orderBy: { createdAt: 'desc' },
         },
+        // Tasks follow the task rule: a rep sees only tasks assigned to them
+        tasks: {
+          where: ownerScope(user, 'assigneeId'),
+          orderBy: { dueDate: 'asc' },
+          include: { assignee: { select: { id: true, name: true } } },
+        },
       },
     });
     if (!contact) throw new NotFoundException('Contact not found');
