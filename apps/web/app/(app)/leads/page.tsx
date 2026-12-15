@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useCurrentUser } from "@/components/AppShell";
+import { ExportCsvButton } from "@/components/crm/ExportCsvButton";
 import { PriorityBadge, StatusBadge } from "@/components/crm/badges";
 import { LeadForm } from "@/components/crm/LeadForm";
 import { Alert, Button, EmptyState, Input, Loading, Modal, Pagination, Select, Table, TBody, Td, Th, THead } from "@/components/ui";
@@ -49,6 +50,13 @@ function LeadsList() {
     sortBy, sortOrder, page, pageSize: 15,
   });
   const users = useApi<UserOption[]>(isAdmin ? "/users/options" : null);
+  // The export uses the list's filters and sort (no paging)
+  const exportQuery = {
+    search: url.get("search"), status: url.get("status"), source: url.get("source"), priority: url.get("priority"),
+    ownerId: isAdmin ? url.get("ownerId") : undefined,
+    includeArchived: url.get("archived") === "1" ? true : undefined,
+    sortBy, sortOrder,
+  };
 
   const filter = (key: string) => (e: { target: { value: string } }) => url.set({ [key]: e.target.value, page: "" });
 
@@ -70,9 +78,12 @@ function LeadsList() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-start justify-between gap-2">
         <h1 className="text-2xl font-semibold text-slate-900">Leads</h1>
-        <Button onClick={() => setShowCreate(true)} icon={faPlus}>New lead</Button>
+        <div className="flex flex-wrap items-start justify-end gap-2">
+          <ExportCsvButton path="/leads/export" query={exportQuery} />
+          <Button onClick={() => setShowCreate(true)} icon={faPlus}>New lead</Button>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-end gap-3">

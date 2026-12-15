@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { errText } from "@/lib/errors";
 import { formatDateTime, TASK_STATUS_LABEL, TASK_STATUS_TONE, toOptions } from "@/lib/format";
 import { useApi, useUrlState } from "@/lib/hooks";
+import { ExportCsvButton } from "@/components/crm/ExportCsvButton";
 import type { Paginated, Task, TaskStatus, UserOption } from "@/lib/types";
 import { faCheck, faClock, faListCheck, faPen, faPlus, faRobot, faRotateLeft, faXmark } from "@fortawesome/free-solid-svg-icons";
 
@@ -56,6 +57,12 @@ function TasksList() {
     sortBy: "dueDate", sortOrder, page, pageSize: 15,
   });
   const users = useApi<UserOption[]>(isAdmin ? "/users/options" : null);
+  const exportQuery = {
+    view,
+    status: view === "all" ? url.get("status") : undefined,
+    assigneeId: isAdmin ? url.get("assigneeId") : undefined,
+    sortBy: "dueDate", sortOrder,
+  };
   const filter = (key: string) => (e: { target: { value: string } }) => url.set({ [key]: e.target.value, page: "" });
 
   async function setStatus(task: Task, status: TaskStatus) {
@@ -76,9 +83,12 @@ function TasksList() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-start justify-between gap-2">
         <h1 className="text-2xl font-semibold text-slate-900">Tasks</h1>
-        <Button onClick={() => setCreating(true)} icon={faPlus}>New task</Button>
+        <div className="flex flex-wrap items-start justify-end gap-2">
+          <ExportCsvButton path="/tasks/export" query={exportQuery} />
+          <Button onClick={() => setCreating(true)} icon={faPlus}>New task</Button>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-end justify-between gap-3">

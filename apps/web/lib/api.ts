@@ -14,25 +14,19 @@ interface Options {
   query?: Record<string, string | number | boolean | undefined>;
 }
 
-/** Tiny fetch wrapper: same-origin /api (proxied to Nest), sends the cookie, parses errors. */
-export async function api<T = unknown>(path: string, opts: Options = {}): Promise<T> {
+type Query = NonNullable<Options["query"]>;
+
+function buildUrl(path: string, query: Query = {}) {
   const params = new URLSearchParams();
-  for (const [k, v] of Object.entries(opts.query ?? {})) {
+  for (const [k, v] of Object.entries(query)) {
     if (v !== undefined && v !== "") params.set(k, String(v));
   }
   const qs = params.toString();
+  return `/api${path}${qs ? `?${qs}` : ""}`;
+}
 
-  const res = await fetch(`/api${path}${qs ? `?${qs}` : ""}`, {
-    method: opts.method ?? "GET",
-    credentials: "include",
-    headers: opts.body !== undefined ? { "Content-Type": "application/json" } : undefined,
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-  });
-
-  if (res.ok) {
-    return (res.status === 204 ? undefined : await res.json()) as T;
-  }
-
+/** Turn a non-2xx response into an ApiError (and send a signed-out user to /login). */
+async function toApiError(res: Response, path: string): Promise<ApiError> {
   // The login endpoint legitimately returns 401 (wrong password) — show it, don't redirect.
   if (res.status === 401 && !path.startsWith("/auth/login") && typeof window !== "undefined") {
     // Clear the stale cookie first, otherwise proxy.ts would bounce /login back to /dashboard (loop)
@@ -48,5 +42,27 @@ export async function api<T = unknown>(path: string, opts: Options = {}): Promis
     /* non-JSON error body */
   }
   const msg = body.message ?? res.statusText ?? "Something went wrong";
-  throw new ApiError(res.status, Array.isArray(msg) ? msg : [msg]);
+  return new ApiError(res.status, Array.isArray(msg) ? msg : [msg]);
+}
+
+/** Tiny fetch wrapper: same-origin /api (proxied to Nest), sends the cookie, parses errors. */
+export async function api<T = unknown>(path: string, opts: Options = {}): Promise<T> {
+  const res = await fetch(buildUrl(path, opts.query), {
+    method: opts.method ?? "GET",
+    credentials: "include",
+    headers: opts.body !== undefined ? { "Content-Type": "application/json" } : undefined,
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+  });
+  if (res.ok) {
+    return (res.status === 204 ? undefined : await res.json()) as T;
+  }
+  throw await toApiError(res, path);
+}
+
+/** GET a file (CSV export). Same error handling as api(); returns the blob plus the server's file name. */
+export async function apiDownload(path: string, query?: Query): Promise<{ blob: Blob; filename: string; truncated: boolean }> {
+  const res = await fetch(buildUrl(path, query), { credentials: "include" });
+  if (!res.ok) throw await toApiError(res, path);
+  const filename = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "export.csv";
+  return { blob: await res.blob(), filename, truncated: res.headers.get("X-Export-Truncated") === "true" };
 }
