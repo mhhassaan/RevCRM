@@ -1,11 +1,15 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Res } from '@nestjs/common';
+import { Response } from 'express';
+import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiProduces, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
 import { DealsService } from './deals.service';
 import { ChangeStageDto } from './dto/change-stage.dto';
 import { CreateDealDto } from './dto/create-deal.dto';
+import { BoardDealsDto, BoardResponseDto } from './dto/board-deals.dto';
 import { ListDealsDto } from './dto/list-deals.dto';
 import { UpdateDealDto } from './dto/update-deal.dto';
+import { ExportDealsDto } from './dto/export-deals.dto';
+import { EXPORT_DESCRIPTION, sendCsv } from '../common/utils/csv-export';
 import { ApiErrors } from '../common/dto/error-response.dto';
 
 @ApiTags('deals')
@@ -20,6 +24,28 @@ export class DealsController {
   @ApiOperation({ summary: 'List deals (reps: own only). Search, filters, sort, pagination. Value is a number.' })
   list(@Query() q: ListDealsDto, @CurrentUser() user: AuthUser) {
     return this.deals.list(q, user);
+  }
+
+  // Declared before ':id' so "board" / "export" are not parsed as ids
+  @Get('board')
+  @ApiOkResponse({ type: BoardResponseDto })
+  @ApiOperation({
+    summary: 'Kanban board: deals grouped by stage (reps: own only)',
+    description:
+      'Always 6 columns in pipeline order. Open stages: all open non-archived deals (count / totalValue) and the 50 most recently updated as cards. ' +
+      'Won / Lost: only deals closed in the last 90 days (count / totalValue cover exactly those) and the 20 most recently closed as cards. ' +
+      'Archived deals are excluded. Move a card with PATCH /deals/{id}/stage.',
+  })
+  board(@Query() q: BoardDealsDto, @CurrentUser() user: AuthUser) {
+    return this.deals.board(q, user);
+  }
+
+  @Get('export')
+  @ApiProduces('text/csv')
+  @ApiOkResponse({ description: 'CSV file (text/csv; charset=utf-8, attachment)', content: { 'text/csv': { schema: { type: 'string' } } } })
+  @ApiOperation({ summary: 'Export deals as CSV (reps: own only)', description: EXPORT_DESCRIPTION })
+  async export(@Query() q: ExportDealsDto, @CurrentUser() user: AuthUser, @Res({ passthrough: true }) res: Response) {
+    return sendCsv(res, 'deals', await this.deals.exportCsv(q, user));
   }
 
   @Get(':id')

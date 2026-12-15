@@ -1,9 +1,12 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Res } from '@nestjs/common';
+import { Response } from 'express';
+import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiProduces, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CompaniesService } from './companies.service';
 import { CreateCompanyDto, UpdateCompanyDto } from './dto/create-company.dto';
 import { ListCompaniesDto } from './dto/list-companies.dto';
 import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
+import { ExportCompaniesDto } from './dto/export-companies.dto';
+import { EXPORT_DESCRIPTION, sendCsv } from '../common/utils/csv-export';
 import { ApiErrors } from '../common/dto/error-response.dto';
 
 @ApiTags('companies')
@@ -12,6 +15,14 @@ import { ApiErrors } from '../common/dto/error-response.dto';
 @Controller('companies')
 export class CompaniesController {
   constructor(private companies: CompaniesService) {}
+
+  @Get('export')
+  @ApiProduces('text/csv')
+  @ApiOkResponse({ description: 'CSV file (text/csv; charset=utf-8, attachment)', content: { 'text/csv': { schema: { type: 'string' } } } })
+  @ApiOperation({ summary: 'Export companies as CSV (shared directory)', description: EXPORT_DESCRIPTION })
+  async export(@Query() q: ExportCompaniesDto, @Res({ passthrough: true }) res: Response) {
+    return sendCsv(res, 'companies', await this.companies.exportCsv(q));
+  }
 
   @Get()
   @ApiOkResponse()
