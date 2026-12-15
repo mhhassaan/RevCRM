@@ -1,4 +1,4 @@
-# Build Plan & Architecture Decisions
+# RevCRM build plan & architecture decisions
 
 This file is the single source of truth for how the project is built. Every phase follows it.
 
@@ -77,7 +77,7 @@ Rule `LEAD_QUALIFIED_FOLLOW_UP`: when a lead's status changes to `QUALIFIED` (fr
 - AI output is returned to the UI only; it never writes to CRM records. The user edits the draft and copies it.
 
 ## Env vars
-API: `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `PORT` (4000), `WEB_ORIGIN`, `DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL`, `DEEPSEEK_MODEL`, `AI_TIMEOUT_MS`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`.
+API: `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `PORT` (4000), `WEB_ORIGIN`, `DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL`, `DEEPSEEK_MODEL`, `AI_TIMEOUT_MS`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `THROTTLE_LIMIT`, `THROTTLE_TTL_MS`, `THROTTLE_LOGIN_LIMIT`, `THROTTLE_AI_LIMIT`, `TRUST_PROXY`.
 Web: `API_URL` (http://localhost:4000).
 Tests use `DATABASE_URL` pointed at a separate `crm_test` database (`apps/api/.env.test`).
 

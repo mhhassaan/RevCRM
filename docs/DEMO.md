@@ -1,4 +1,4 @@
-# Demo script (about 10 minutes)
+# RevCRM demo script (about 10 minutes)
 
 Goal: show login, lead and contact management, deal progression, follow-up tasks, the dashboard, the AI output and the automation, and be able to explain why each part works the way it does.
 
@@ -71,10 +71,15 @@ Have two browser profiles (or one normal + one private window): one for **admin*
 
 1. **Tasks** -> **Overdue** tab (seed data has overdue tasks, highlighted). Click **Complete** on one; it moves out of Overdue. Show the Upcoming and All tabs and **New task** (linked to a lead/deal/contact).
 
+## 8b. Optional: rate limiting (0.5 min)
+
+1. Sign out and enter a wrong password on the login page six times in a row. The sixth attempt shows **"Too many login attempts, try again in a minute"** (HTTP 429 with a `Retry-After` header). Wait a minute, or restart the API, before logging in again.
+   - *Talking point:* "Login allows 5 attempts per minute per IP, the AI endpoints 10 per minute, everything else 120 per minute (`THROTTLE_*` in `.env`). The limiter runs before authentication, so password guessing is counted, and even the right password is refused while blocked. The API also sends helmet security headers; the web app sends nosniff, frame and referrer headers."
+
 ## 9. API docs and tests (1 min)
 
 1. Open http://localhost:4000/api/docs. Show tags, the Authorize button (cookie or Bearer), a list endpoint with its documented query params, and the standard error response.
-2. In a terminal run `npm test` (97 unit tests) and `npm run test:e2e` (84 e2e tests on the `crm_test` database), or show a recent green run.
+2. In a terminal run `npm test` (97 unit tests) and `npm run test:e2e` (90 e2e tests on the `crm_test` database), or show a recent green run.
    - *Talking point:* "The e2e suite resets a separate test database and refuses to run unless its name contains `crm_test`, so it cannot wipe real data."
 3. Optionally show `docs/ERD.md` for the database design (foreign keys, CHECK constraints, indexes).
 
@@ -89,4 +94,5 @@ Have two browser profiles (or one normal + one private window): one for **admin*
 | Why soft delete? | Keeps history and relations intact; restorable. |
 | Where are business rules? | In services (`apps/api/src/*/*.service.ts`), covered by unit and e2e tests. |
 | How is the automation idempotent? | Unique (rule, entityId) + `ON CONFLICT DO NOTHING` in the same transaction. |
+| How do you stop brute-force logins? | `@nestjs/throttler`: 5 login attempts per minute per IP, then 429 + `Retry-After`; bcrypt-hashed passwords; generic "Invalid email or password" message. |
 | What if DeepSeek is down? | 502/503/504 with a clear message; the rest of the app is unaffected. |

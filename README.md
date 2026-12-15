@@ -1,6 +1,6 @@
-# AI-Powered CRM & Sales Management App
+# RevCRM — AI-powered CRM & sales management
 
-A full-stack CRM for small sales teams. Sales reps manage leads, contacts, companies, deals and follow-up tasks; admins manage users and see the whole pipeline on a dashboard. An AI assistant (DeepSeek, called only from the backend) summarises a lead and drafts a follow-up email, and one automation turns a *Qualified* lead into a follow-up task, exactly once.
+**RevCRM** is a full-stack CRM for small sales teams. Sales reps manage leads, contacts, companies, deals and follow-up tasks; admins manage users and see the whole pipeline on a dashboard. An AI assistant (DeepSeek, called only from the backend) summarises a lead and drafts a follow-up email, and one automation turns a *Qualified* lead into a follow-up task, exactly once.
 
 Built as an internship project: NestJS + Prisma + PostgreSQL API, Next.js web app, automated unit and end-to-end tests.
 
@@ -8,7 +8,7 @@ Built as an internship project: NestJS + Prisma + PostgreSQL API, Next.js web ap
 
 - [Features](#features) · [Tech stack](#tech-stack) · [Project structure](#project-structure)
 - [Prerequisites](#prerequisites) · [Setup](#setup) · [Using Neon](#using-neon-hosted-postgres) · [Demo accounts](#demo-accounts)
-- [Testing](#testing) · [API documentation](#api-documentation) · [Design decisions](#design-decisions)
+- [Testing](#testing) · [API documentation](#api-documentation) · [Security](#security) · [Design decisions](#design-decisions)
 - [Troubleshooting](#troubleshooting)
 - More docs: [docs/ERD.md](docs/ERD.md) (database design) · [docs/DEMO.md](docs/DEMO.md) (demo script) · [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) (requirements checklist) · [docs/PLAN.md](docs/PLAN.md) (build plan) · [docs/openapi.json](docs/openapi.json) (exported OpenAPI spec)
 
@@ -22,15 +22,16 @@ Built as an internship project: NestJS + Prisma + PostgreSQL API, Next.js web ap
 - **Dashboard:** date-range filter (presets or custom), new leads, won value/count, win rate, lead status breakdown, open pipeline by stage, pending/overdue tasks, per-rep table; admin sees everything, a rep sees only their own numbers.
 - **AI assistant:** lead summary with suggested follow-ups, and an editable email draft (purpose/tone/instructions). Nothing is sent and no CRM record is changed by AI.
 - **Automation:** lead becomes *Qualified* -> follow-up task due in 2 days, created once per lead, atomically and safe against duplicate/concurrent requests.
-- **Quality:** Swagger docs, 97 unit + 84 end-to-end tests, consistent error format, seed data.
+- **Quality:** Swagger docs, 97 unit + 90 end-to-end tests, consistent error format, seed data.
 
 ## Tech stack
 
 | Area | Technology |
 |---|---|
-| API | NestJS 10, TypeScript, class-validator / class-transformer, Passport JWT, bcryptjs |
+| API | NestJS 10, TypeScript, class-validator / class-transformer, Passport JWT, bcryptjs, helmet, `@nestjs/throttler` |
 | Database | PostgreSQL 14+, Prisma 5 (migrations + client) |
 | Web | Next.js 16 (App Router), React 19, Tailwind CSS 4 |
+| Icons | [Font Awesome Free](https://fontawesome.com) 7 (npm packages, individual icon imports, `@fortawesome/react-fontawesome`); setup recorded in [`.font-awesome.md`](.font-awesome.md) |
 | AI | DeepSeek Chat Completions API (OpenAI-compatible) via `fetch`, behind an `AiProvider` interface |
 | API docs | `@nestjs/swagger` (Swagger UI + OpenAPI JSON) |
 | Tests | Jest, Supertest, ts-jest |
@@ -39,7 +40,7 @@ Built as an internship project: NestJS + Prisma + PostgreSQL API, Next.js web ap
 ## Project structure
 
 ```
-crm/
+RevCRM/
 ├── apps/
 │   ├── api/                  NestJS REST API
 │   │   ├── prisma/           schema.prisma, migrations/, seed.ts
@@ -53,13 +54,14 @@ crm/
 │   │   │   ├── automation/   lead-qualified rule + idempotency
 │   │   │   ├── common/       guards, decorators, ownership helpers, exception filter, pagination DTO
 │   │   │   ├── prisma/       PrismaService
-│   │   │   └── setup.ts      global pipes/filters/CORS + Swagger config (shared with tests)
+│   │   │   └── setup.ts      helmet, global pipes/filters/CORS + Swagger config (shared with tests)
 │   │   └── test/             end-to-end tests (Supertest against the crm_test database)
 │   └── web/                  Next.js app
 │       ├── app/              routes: login, (app)/dashboard, leads, companies, contacts, deals, tasks, users
 │       ├── components/       ui/ (buttons, tables, modal...) and crm/ (forms, cards, AI card, stage control)
 │       ├── lib/              API client, types, formatting, hooks
 │       └── proxy.ts          redirect to /login when no session cookie
+├── .font-awesome.md          Font Awesome setup (version, license, import pattern, icon conventions)
 ├── docs/                     ERD.md, DEMO.md, REQUIREMENTS.md, PLAN.md, openapi.json, erd.png
 └── package.json              workspace scripts
 ```
@@ -77,8 +79,8 @@ Each API module follows the same layering: `*.controller.ts` (HTTP + DTOs + Swag
 ### 1. Clone and install
 
 ```bash
-git clone <repository-url> crm
-cd crm
+git clone https://github.com/mhhassaan/RevCRM.git
+cd RevCRM
 npm install
 ```
 
@@ -117,6 +119,11 @@ The `.env*` files are git-ignored; the `*.example` files contain placeholders on
 | `DEEPSEEK_BASE_URL` | no | `https://api.deepseek.com` | AI provider base URL |
 | `DEEPSEEK_MODEL` | no | `deepseek-chat` | AI model name |
 | `AI_TIMEOUT_MS` | no | `20000` | Wait this long for the provider, then answer 504 |
+| `THROTTLE_LIMIT` | no | `120` | General rate limit: requests per client IP per window, counted per route |
+| `THROTTLE_TTL_MS` | no | `60000` | Length of the general rate-limit window (ms) |
+| `THROTTLE_LOGIN_LIMIT` | no | `5` | Login attempts per minute per IP (brute-force protection) |
+| `THROTTLE_AI_LIMIT` | no | `10` | AI requests per minute per IP, per AI endpoint (cost control) |
+| `TRUST_PROXY` | no | `0` (`1` in the example file) | Number of reverse proxies in front of the API; the Next.js server counts as one, so the limiter sees the real browser IP |
 | `SEED_ADMIN_EMAIL` | no | `admin@crm.local` | Email of the seeded admin |
 | `SEED_ADMIN_PASSWORD` | no | `Admin123!` | Password of the seeded admin |
 
@@ -126,7 +133,7 @@ The `.env*` files are git-ignored; the `*.example` files contain placeholders on
 |---|---|---|
 | `API_URL` | `http://localhost:4000` | Where the Next.js server forwards `/api/*` requests |
 
-`apps/api/.env.test` (used only by e2e tests) has the same shape and must point at a **separate** database whose URL contains `crm_test`.
+`apps/api/.env.test` (used only by e2e tests) has the same shape and must point at a **separate** database whose URL contains `crm_test`. It also raises all `THROTTLE_*` limits to 100000 so rate limiting never makes the other suites flaky.
 
 ### 3. Create the database
 
@@ -204,7 +211,7 @@ The seed contains 6 companies, 12 contacts, 30 leads in all statuses, 14 deals a
 
 ```bash
 npm test              # unit tests: 10 suites, 97 tests, no database needed
-npm run test:e2e      # end-to-end tests: 5 suites, 84 tests, need PostgreSQL (crm_test)
+npm run test:e2e      # end-to-end tests: 6 suites, 90 tests, need PostgreSQL (crm_test)
 ```
 
 **Safety guard:** the e2e global setup resets the database named in `apps/api/.env.test` (`prisma migrate reset`). It refuses to run unless that `DATABASE_URL` contains `crm_test`, so it can never wipe your dev database. Test workers also load `.env.test` instead of `.env`.
@@ -230,7 +237,9 @@ npm run test:e2e      # end-to-end tests: 5 suites, 84 tests, need PostgreSQL (c
 - AI (provider mocked): shapes of summary/draft, options reach the prompt, 404 on foreign lead, 504 timeout, 502 provider error / invalid output, no email/phone in the prompt, no CRM record changed.
 - Automation: one AUTOMATION task when a lead is qualified, once per lead even after Qualified -> Contacted -> Qualified, event replay creates nothing, **two concurrent requests create exactly one task and one run row**, created-as-Qualified, unowned lead.
 
-No test calls the real DeepSeek API.
+- Security (`security.e2e-spec.ts`): helmet headers present and `X-Powered-By` absent, Swagger UI still served; login blocked after 5 attempts with the standard 429 body and `Retry-After` (even the correct password is refused while blocked), clients counted separately by IP, AI endpoints blocked after their limit without calling the provider, general limit on other routes. This suite lowers the limits for its own app and restores them afterwards.
+
+No test calls the real DeepSeek API. The web app has no automated tests; it is verified manually (see [docs/DEMO.md](docs/DEMO.md)) and by type-check, lint and production build.
 
 ## API documentation
 
@@ -266,6 +275,25 @@ List endpoints return `{ "data": [...], "meta": { "page", "pageSize", "total", "
 ```
 
 `message` is a string for most errors and a list of strings for validation errors.
+
+## Security
+
+**API (NestJS).**
+
+- **Security headers:** [`helmet`](https://helmetjs.github.io/) is applied in `configureApp()` (`apps/api/src/setup.ts`), so the e2e tests run with it too. It sets a Content-Security-Policy, `X-Content-Type-Options: nosniff`, `X-Frame-Options`, `Strict-Transport-Security`, `Referrer-Policy` and more, and removes `X-Powered-By`. Its default CSP is compatible with Swagger UI at `/api/docs` (checked in a real browser).
+- **Rate limiting:** `@nestjs/throttler` with a global guard, keyed by client IP. Over the limit the API answers **429** with the standard error body (`{ statusCode: 429, error: "Too Many Requests", message, path, timestamp }`) and a `Retry-After` header (seconds); the web login form shows the API message.
+
+  | Scope | Default | Variable |
+  |---|---|---|
+  | Every route (counted per route and client) | 120 per minute | `THROTTLE_LIMIT`, `THROTTLE_TTL_MS` |
+  | `POST /api/auth/login` | 5 per minute | `THROTTLE_LOGIN_LIMIT` |
+  | `POST /api/ai/leads/:id/summary` and `/email-draft` | 10 per minute each | `THROTTLE_AI_LIMIT` |
+
+  The guard runs before authentication, so password guessing is counted even though every attempt fails with 401. IP is a good enough identity for this local app; with real users you would also key the AI limit by user id. Because the browser reaches the API through the Next.js rewrite, set `TRUST_PROXY=1` (the example file does) so the limiter sees the browser's IP from `X-Forwarded-For` instead of treating everybody as `127.0.0.1`. Leave it at `0` when the API is directly exposed, otherwise clients could spoof the header and dodge the limits. Counters are in memory, which is fine for one process; use a shared store (e.g. Redis) when running several instances.
+- **Passwords and sessions:** passwords are hashed with bcrypt (cost 10) and never returned by the API. The JWT lives in an **httpOnly, sameSite=lax cookie** (`secure` in production), so scripts in the page cannot read it. The user is reloaded on every request, so deactivation is immediate.
+- **Authorization:** a global JWT guard plus a role guard cover every route except login/logout; ownership is enforced in the services (foreign records answer 404). `ValidationPipe` with `whitelist` + `forbidNonWhitelisted` blocks mass-assignment, and errors never contain stack traces. CORS only allows `WEB_ORIGIN`.
+
+**Web (Next.js).** `apps/web/next.config.ts` sends `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY` and a `Permissions-Policy` that disables camera, microphone and geolocation on every route, and turns off the `X-Powered-By` header. There is deliberately **no Content-Security-Policy** on the web app: Next.js injects inline bootstrap scripts, so a CSP that does not break the app needs per-request nonces (every page rendered dynamically) or `unsafe-inline`, which would give little protection. React escapes all rendered text and the app never uses `dangerouslySetInnerHTML`, and the auth token is httpOnly, which covers the main XSS risks. A nonce-based CSP is the next hardening step.
 
 ## Design decisions
 

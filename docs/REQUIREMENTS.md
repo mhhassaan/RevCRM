@@ -1,4 +1,4 @@
-# Requirements checklist
+# RevCRM requirements checklist
 
 Maps every requirement of the project brief to where it is implemented. Legend: ✅ done, ⚠️ done with a note, ➖ optional and not done. Paths are relative to the repository root; `api` = `apps/api/src`, `web` = `apps/web`.
 
@@ -139,14 +139,15 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 | No secrets in repo | ✅ | `.env*` git-ignored; examples contain placeholders only |
 | No stack traces or provider errors leaked | ✅ | exception filter; AI provider body not echoed |
 | Mass-assignment protection | ✅ | `forbidNonWhitelisted` |
-| Rate limiting / security headers (helmet) | ⚠️ | not implemented (out of scope for the demo); would be the next hardening step |
+| Security headers (helmet) | ✅ | `helmet()` in `api/setup.ts`; web headers in `web/next.config.ts` (no CSP on Next, see README "Security"); e2e "sends helmet headers" |
+| Rate limiting | ✅ | `@nestjs/throttler` global guard in `api/app.module.ts`, limits in `api/common/throttle.config.ts` (120/min general, login 5/min, AI 10/min, env-configurable); e2e `security.e2e-spec.ts` |
 
 ## Testing
 
 | Requirement | Status | Where |
 |---|---|---|
 | Unit tests | ✅ | `npm test`: 10 suites, 97 tests (`api/**/*.spec.ts`) |
-| Integration / e2e tests against a real DB | ✅ | `npm run test:e2e`: 5 suites, 84 tests (`apps/api/test/`) |
+| Integration / e2e tests against a real DB | ✅ | `npm run test:e2e`: 6 suites, 90 tests (`apps/api/test/`) |
 | Auth, validation, ownership, business rules covered | ✅ | see README "Testing" |
 | AI tested with a mock provider, including failures | ✅ | timeout, provider error, invalid output, no PII |
 | Automation idempotency tested (incl. concurrency) | ✅ | `ai-automation.e2e-spec.ts`, `automation.service.spec.ts` |

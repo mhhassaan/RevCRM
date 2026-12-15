@@ -1,4 +1,4 @@
-# Database design (ERD)
+# RevCRM database design (ERD)
 
 PostgreSQL schema managed by Prisma. Source of truth: [`apps/api/prisma/schema.prisma`](../apps/api/prisma/schema.prisma) and the migrations in [`apps/api/prisma/migrations`](../apps/api/prisma/migrations). This page mirrors them exactly.
 

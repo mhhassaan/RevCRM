@@ -1,7 +1,7 @@
 {
-  "name": "crm",
+  "name": "revcrm",
   "version": "1.0.0",
-  "description": "AI-powered CRM & sales management app (NestJS + Prisma + PostgreSQL + Next.js)",
+  "description": "RevCRM - AI-powered CRM & sales management app (NestJS + Prisma + PostgreSQL + Next.js)",
   "private": true,
   "workspaces": ["apps/*"],
   "scripts": {
