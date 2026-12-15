@@ -177,7 +177,7 @@ async function main() {
         status: done ? TaskStatus.COMPLETED : n % 11 === 10 ? TaskStatus.CANCELLED : TaskStatus.PENDING,
         completedAt: done ? daysFromNow(-1) : null,
         assigneeId: lead.ownerId!, createdById: admin.id,
-        source: n === 3 ? TaskSource.AUTOMATION : TaskSource.MANUAL,
+        source: TaskSource.MANUAL,
         ...link,
       },
     });
@@ -192,6 +192,34 @@ async function main() {
   for (let i = 0; i < 6; i++) {
     const lead = eligible[(i * 4) % eligible.length];
     await makeTask(lead, i % 2 ? { contactId: contacts[(i * 3) % contacts.length].id } : { leadId: lead.id });
+  }
+
+  // 7b. Automation history, as if the rules had run: every Qualified lead got its follow-up task
+  // and every won deal its kick-off task, each with the AutomationRun row that makes the rule
+  // fire only once (so the Automations page shows real run counts).
+  for (const lead of leads.filter((l) => l.status === 'QUALIFIED' && !l.archivedAt)) {
+    const at = new Date(lead.createdAt.getTime() + DAY);
+    const task = await prisma.task.create({
+      data: {
+        title: `Follow up with qualified lead: ${lead.name}`,
+        description: 'Created automatically because this lead was marked as Qualified.',
+        dueDate: new Date(at.getTime() + 2 * DAY), assigneeId: lead.ownerId ?? admin.id,
+        createdById: null, source: TaskSource.AUTOMATION, leadId: lead.id, createdAt: at,
+        ...(at.getTime() < Date.now() - 10 * DAY ? { status: TaskStatus.COMPLETED, completedAt: new Date(at.getTime() + DAY) } : {}),
+      },
+    });
+    await prisma.automationRun.create({ data: { rule: 'LEAD_QUALIFIED_FOLLOW_UP', entityId: lead.id, taskId: task.id, createdAt: at } });
+  }
+  for (const deal of deals.filter((d) => d.stage === 'WON' && d.closedAt)) {
+    const task = await prisma.task.create({
+      data: {
+        title: `Kick-off: ${deal.title}`, description: 'Created automatically because this deal was won.',
+        dueDate: new Date(deal.closedAt!.getTime() + DAY), assigneeId: deal.ownerId,
+        createdById: null, source: TaskSource.AUTOMATION, dealId: deal.id, createdAt: deal.closedAt!,
+        status: TaskStatus.COMPLETED, completedAt: new Date(deal.closedAt!.getTime() + DAY),
+      },
+    });
+    await prisma.automationRun.create({ data: { rule: 'DEAL_WON_KICKOFF', entityId: deal.id, taskId: task.id, createdAt: deal.closedAt! } });
   }
 
   // 8. Activity notes: every deal lead has notes on the lead, every deal has notes on the deal
