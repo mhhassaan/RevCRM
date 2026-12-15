@@ -7,3 +7,5 @@ coverage/
 .env.test
 *.log
 .DS_Store
+*.tsbuildinfo
+.env*.local
