@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { ActivityType, DealStage, Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { AutomationService } from '../automation/automation.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { pageArgs, paginated } from '../common/dto/pagination.dto';
@@ -49,7 +50,12 @@ const DEAL_CSV_COLUMNS: CsvColumn<DealExportRow>[] = [
 
 @Injectable()
 export class DealsService {
-  constructor(private prisma: PrismaService, private leads: LeadsService, private notifications: NotificationsService) {}
+  constructor(
+    private prisma: PrismaService,
+    private leads: LeadsService,
+    private notifications: NotificationsService,
+    private automation: AutomationService,
+  ) {}
 
   // ---------- reads ----------
 
@@ -210,6 +216,8 @@ export class DealsService {
       await tx.dealStageHistory.create({
         data: { dealId: deal.id, fromStage: null, toStage: stage, changedById: user.id },
       });
+      // Created straight into Proposal or Won counts as moving into it
+      await this.automation.onDealStageChanged(tx, { deal, previousStage: null, newStage: stage, actorId: user.id });
       return deal;
     });
     return withNumericValue(created);
@@ -234,7 +242,7 @@ export class DealsService {
     return withNumericValue(updated);
   }
 
-  /** Stage + closedAt + history row (+ optional note) all in ONE transaction. */
+  /** Stage + closedAt + history row (+ optional note) + automation (tasks, lead conversion) all in ONE transaction. */
   async changeStage(id: string, dto: ChangeStageDto, user: AuthUser) {
     const deal = await this.findAccessibleOrThrow(id, user);
     const { closedAt } = computeStageChange(deal.stage, dto.stage, new Date());
@@ -244,7 +252,10 @@ export class DealsService {
       await tx.dealStageHistory.create({
         data: { dealId: id, fromStage: deal.stage, toStage: dto.stage, changedById: user.id },
       });
-      if (dto.stage !== deal.stage) await this.notifications.dealStageChanged(tx, result, deal.stage, dto.stage, user.id);
+      if (dto.stage !== deal.stage) {
+        await this.notifications.dealStageChanged(tx, result, deal.stage, dto.stage, user.id);
+        await this.automation.onDealStageChanged(tx, { deal: result, previousStage: deal.stage, newStage: dto.stage, actorId: user.id });
+      }
       if (dto.note) {
         await tx.activity.create({
           data: {

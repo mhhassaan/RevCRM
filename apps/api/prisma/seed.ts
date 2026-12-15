@@ -4,6 +4,7 @@ import {
   PrismaClient, Lead, Role, LeadStatus, LeadSource, Priority, DealStage, TaskStatus, ActivityType, TaskSource,
 } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
+import { AUTOMATION_RULES, RULE_KEYS } from '../src/automation/automation-rules';
 
 const prisma = new PrismaClient();
 const DAY = 86_400_000;
@@ -21,6 +22,12 @@ async function main() {
   await prisma.contact.deleteMany();
   await prisma.company.deleteMany();
   await prisma.user.deleteMany();
+
+  // Automation rule settings are configuration, so they are not wiped; upsert resets them to the defaults
+  for (const key of RULE_KEYS) {
+    const defaults = { enabled: true, dueInDays: AUTOMATION_RULES[key].defaultDueInDays, updatedById: null };
+    await prisma.automationRule.upsert({ where: { key }, create: { key, ...defaults }, update: defaults });
+  }
 
   // 2. Users
   const adminEmail = (process.env.SEED_ADMIN_EMAIL ?? 'admin@crm.local').toLowerCase();

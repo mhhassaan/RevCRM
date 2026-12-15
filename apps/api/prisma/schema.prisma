@@ -80,16 +80,17 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  companiesCreated    Company[]          @relation("CompanyCreatedBy")
-  contactsCreated     Contact[]          @relation("ContactCreatedBy")
-  leadsOwned          Lead[]
-  dealsOwned          Deal[]
-  stageChanges        DealStageHistory[]
-  tasksAssigned       Task[]             @relation("TaskAssignee")
-  tasksCreated        Task[]             @relation("TaskCreatedBy")
-  activitiesWritten   Activity[]
-  notifications       Notification[]     @relation("NotificationRecipient")
-  notificationsCaused Notification[]     @relation("NotificationActor")
+  companiesCreated      Company[]          @relation("CompanyCreatedBy")
+  contactsCreated       Contact[]          @relation("ContactCreatedBy")
+  leadsOwned            Lead[]
+  dealsOwned            Deal[]
+  stageChanges          DealStageHistory[]
+  tasksAssigned         Task[]             @relation("TaskAssignee")
+  tasksCreated          Task[]             @relation("TaskCreatedBy")
+  activitiesWritten     Activity[]
+  notifications         Notification[]     @relation("NotificationRecipient")
+  notificationsCaused   Notification[]     @relation("NotificationActor")
+  automationRulesEdited AutomationRule[]
 }
 
 model Company {
@@ -260,6 +261,17 @@ model AutomationRun {
   createdAt DateTime @default(now())
 
   @@unique([rule, entityId])
+}
+
+// Settings of the built-in automation rules (the rules themselves live in code). One row per rule key.
+// This is configuration, not CRM data: never wiped by tests or the seed. CHECK dueInDays 1..30 is in the migration.
+model AutomationRule {
+  key         String   @id
+  enabled     Boolean  @default(true)
+  dueInDays   Int
+  updatedAt   DateTime @updatedAt
+  updatedById String?  @db.Uuid
+  updatedBy   User?    @relation(fields: [updatedById], references: [id], onDelete: SetNull)
 }
 
 // In-app notification for one user. Written in the same transaction as the change that causes it.

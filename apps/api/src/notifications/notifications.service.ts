@@ -73,12 +73,13 @@ export class NotificationsService {
 
   automationTaskCreated(
     tx: Prisma.TransactionClient,
-    task: { id: string; title: string; assigneeId: string; leadId: string | null },
+    task: { id: string; title: string; assigneeId: string; leadId: string | null; dealId: string | null },
     actorId: string,
+    body: string,
   ) {
     return this.notify(tx, {
       recipientId: task.assigneeId, actorId, type: NotificationType.AUTOMATION_TASK_CREATED,
-      title: task.title, body: 'Created automatically when the lead was qualified.', leadId: task.leadId ?? undefined, taskId: task.id,
+      title: task.title, body, leadId: task.leadId ?? undefined, dealId: task.dealId ?? undefined, taskId: task.id,
     });
   }
 

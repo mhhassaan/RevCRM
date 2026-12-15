@@ -238,7 +238,7 @@ export class LeadsService {
 
   /**
    * THE creation rule, usable inside any transaction (create() and the CSV import both call it):
-   * insert the lead, then let the automation react to "created with status X".
+   * insert the lead, then let the automation react to "lead created" and "created with status X".
    */
   private async createInTx(tx: Prisma.TransactionClient, dto: CreateLeadDto, ownerId: string | null, actorId: string) {
     const created = await tx.lead.create({
@@ -249,6 +249,7 @@ export class LeadsService {
       },
       include: { owner: ownerSelect, company: companySelect },
     });
+    await this.automation.onLeadCreated(tx, created, actorId);
     await this.automation.onLeadStatusChanged(tx, {
       lead: created, previousStatus: null, newStatus: created.status, actorId,
     });

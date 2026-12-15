@@ -210,11 +210,13 @@ describe('AI assistant + automation (e2e)', () => {
       expect(await prisma.automationRun.count()).toBe(1);
     });
 
-    it('creating a lead directly as QUALIFIED creates one task; other statuses create none', async () => {
+    it('creating a lead directly as QUALIFIED creates one follow-up task; other statuses create none', async () => {
+      const followUps = (leadId: string) => prisma.task.findMany({ where: { leadId, title: { startsWith: 'Follow up with qualified lead' } } });
       const q = await post('/api/leads', repA, { name: 'Direct Q', status: 'QUALIFIED' }).expect(201);
-      expect(await autoTasks(q.body.id)).toHaveLength(1);
+      expect(await followUps(q.body.id)).toHaveLength(1);
       const n = await post('/api/leads', repA, { name: 'Plain', status: 'NEW' }).expect(201);
-      expect(await autoTasks(n.body.id)).toHaveLength(0);
+      expect(await followUps(n.body.id)).toHaveLength(0);
+      // (the First contact task every new lead gets is covered in automation-rules.e2e-spec.ts)
     });
 
     it('other status changes create no task', async () => {

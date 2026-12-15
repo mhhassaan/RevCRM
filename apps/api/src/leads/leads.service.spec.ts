@@ -20,7 +20,7 @@ describe('LeadsService business rules', () => {
       $transaction: jest.fn((fn: any) => fn(prisma)),
     };
     notifications = { leadAssigned: jest.fn() };
-    service = new LeadsService(prisma, { onLeadStatusChanged: jest.fn() } as any, notifications);
+    service = new LeadsService(prisma, { onLeadCreated: jest.fn(), onLeadStatusChanged: jest.fn() } as any, notifications);
   });
 
   it('forces the owner to the rep when a rep creates a lead without ownerId', async () => {

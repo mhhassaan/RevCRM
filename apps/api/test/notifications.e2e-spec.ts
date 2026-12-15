@@ -5,6 +5,7 @@ import * as bcrypt from 'bcryptjs';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { AutomationService } from '../src/automation/automation.service';
+import { disableAutomationRules, resetAutomationRules } from './automation-rules.util';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { configureApp } from '../src/setup';
 
@@ -48,9 +49,13 @@ describe('Notifications (e2e)', () => {
     configureApp(app);
     await app.init();
     prisma = app.get(PrismaService);
+    // These tests are about notifications; only the Qualified rule is under test, so the other
+    // rules (which would add their own tasks and notifications) are off for this spec
+    await disableAutomationRules(prisma, ['LEAD_CREATED_FIRST_CONTACT', 'DEAL_PROPOSAL_FOLLOW_UP', 'DEAL_WON_KICKOFF']);
   });
 
   afterAll(async () => {
+    await resetAutomationRules(prisma);
     await wipe();
     await app.close();
   });
