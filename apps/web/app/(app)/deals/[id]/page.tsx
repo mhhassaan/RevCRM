@@ -1,4 +1,5 @@
 "use client";
+import { PageHeader } from "@/components/PageHeader";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
@@ -29,7 +30,7 @@ export default function DealDetailPage() {
   if (deal.loading && !deal.data) return <Loading />;
   if (deal.error || !deal.data) {
     return (
-      <div className="space-y-3">
+      <div className="space-y-3 p-5 pb-16">
         <Alert>{deal.status === 404 ? "This deal does not exist or you do not have access to it." : deal.error}</Alert>
         <Link href="/deals" className="text-sm text-indigo-600 hover:underline">Back to deals</Link>
       </div>
@@ -53,7 +54,8 @@ export default function DealDetailPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 p-5 pb-16">
+      <PageHeader title="Deals" />
       <Link href="/deals" className="inline-flex items-center gap-1.5 text-sm text-indigo-600 hover:underline"><Icon icon={faArrowLeft} className="text-xs" />All deals</Link>
 
       <div className="flex flex-wrap items-start justify-between gap-3">

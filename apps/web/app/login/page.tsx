@@ -2,8 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { api, ApiError } from "@/lib/api";
-import { faLock, faRightToBracket } from "@fortawesome/free-solid-svg-icons";
-import { Button, Card, Input } from "@/components/ui";
+import { Button, Input } from "@/components/ui";
 import { Logo } from "@/components/Logo";
 
 export default function LoginPage() {
@@ -27,28 +26,26 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
-      <div className="w-full max-w-sm space-y-4">
-        <div className="space-y-2 text-center">
-          <h1 className="flex justify-center">
-            <Logo size="lg" />
-          </h1>
-          <p className="text-sm text-slate-500">Sales pipeline, follow-ups and AI assistance in one place</p>
+    <main className="grid min-h-screen place-items-center bg-app p-4">
+      <div className="w-[360px] max-w-full rounded-xl border border-slate-200 bg-white px-7 pb-[22px] pt-7 shadow-[0_8px_28px_rgba(15,23,42,0.06)]">
+        <Logo className="mb-[18px]" />
+        <h1 className="mb-1 text-xl font-semibold">Sign in</h1>
+        <p className="mb-4 text-slate-500">Use your work email to continue.</p>
+        <form onSubmit={onSubmit} className="flex flex-col gap-3">
+          <Input label="Email" type="email" autoComplete="username" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} className="h-[34px]" />
+          <Input label="Password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} className="h-[34px]" />
+          <div role="alert" className="min-h-[18px] text-[12.5px] text-rose-800">{error}</div>
+          <Button type="submit" disabled={loading} className="h-[34px] w-full">
+            {loading ? "Signing in..." : "Sign in"}
+          </Button>
+        </form>
+        <div className="mt-3.5 border-t border-slate-100 pt-3 text-xs leading-relaxed text-slate-500">
+          Demo accounts
+          <br />
+          <code className="font-mono text-[11.5px] text-slate-700">sara@crm.local</code> / <code className="font-mono text-[11.5px] text-slate-700">Sales123!</code> (sales rep)
+          <br />
+          <code className="font-mono text-[11.5px] text-slate-700">admin@crm.local</code> / <code className="font-mono text-[11.5px] text-slate-700">Admin123!</code> (admin)
         </div>
-        <Card title="Sign in" icon={faLock}>
-          <form onSubmit={onSubmit} className="space-y-4">
-            <Input label="Email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
-            <Input label="Password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-            {error && (
-              <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
-                {error}
-              </p>
-            )}
-            <Button type="submit" className="w-full" icon={faRightToBracket} disabled={loading}>
-              {loading ? "Signing in..." : "Sign in"}
-            </Button>
-          </form>
-        </Card>
       </div>
     </main>
   );

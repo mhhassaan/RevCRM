@@ -1,22 +1,24 @@
-import type { TextareaHTMLAttributes } from "react";
+import { useId, type TextareaHTMLAttributes } from "react";
+import { Field, fieldClass } from "./Input";
 
 interface Props extends TextareaHTMLAttributes<HTMLTextAreaElement> {
   label?: string;
+  hint?: string;
+  error?: string | null;
 }
 
-export function Textarea({ label, className = "", rows = 3, ...rest }: Props) {
-  const area = (
-    <textarea
-      rows={rows}
-      {...rest}
-      className={`block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 ${className}`}
-    />
-  );
-  if (!label) return area;
+export function Textarea({ label, hint, error, id, className = "", rows = 3, ...rest }: Props) {
+  const auto = useId();
+  const fid = id ?? auto;
   return (
-    <label className="block text-sm font-medium text-slate-700">
-      <span className="mb-1 block">{label}</span>
-      {area}
-    </label>
+    <Field label={label} hint={hint} error={error} id={fid}>
+      <textarea
+        id={fid}
+        rows={rows}
+        aria-invalid={error ? true : undefined}
+        {...rest}
+        className={`py-1.5 leading-[1.45] ${fieldClass} ${className}`}
+      />
+    </Field>
   );
 }

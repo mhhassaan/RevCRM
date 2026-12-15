@@ -1,4 +1,5 @@
 "use client";
+import { PageHeader } from "@/components/PageHeader";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
@@ -25,7 +26,7 @@ export default function ContactDetailPage() {
   if (contact.loading && !contact.data) return <Loading />;
   if (contact.error || !contact.data) {
     return (
-      <div className="space-y-3">
+      <div className="space-y-3 p-5 pb-16">
         <Alert>{contact.status === 404 ? "This contact does not exist." : contact.error}</Alert>
         <Link href="/contacts" className="text-sm text-indigo-600 hover:underline">Back to contacts</Link>
       </div>
@@ -49,7 +50,8 @@ export default function ContactDetailPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 p-5 pb-16">
+      <PageHeader title="Contacts" />
       <Link href="/contacts" className="inline-flex items-center gap-1.5 text-sm text-indigo-600 hover:underline"><Icon icon={faArrowLeft} className="text-xs" />All contacts</Link>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>

@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { api, ApiError } from "./api";
 
@@ -87,4 +87,30 @@ export function useApi<T>(path: string | null, query?: Record<string, string | n
     status: settled?.status ?? null,
     reload,
   };
+}
+
+/** Tell the app shell that tasks changed (created, completed, deleted) so the overdue badge refreshes. */
+export const notifyTasksChanged = () => {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("crm:tasks-changed"));
+};
+
+/**
+ * "New ..." commands (command palette, shortcuts) navigate to `/leads?new=1`. A page that owns a create
+ * form calls this: `cb` runs once when `?new=1` is present, and the param is removed from the URL.
+ */
+export function useOnNewParam(cb: () => void) {
+  const sp = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const wants = sp.get("new") === "1";
+  const cbRef = useRef(cb);
+  useEffect(() => { cbRef.current = cb; });
+  useEffect(() => {
+    if (!wants) return;
+    cbRef.current();
+    const next = new URLSearchParams(sp.toString());
+    next.delete("new");
+    const qs = next.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }, [wants, sp, router, pathname]);
 }

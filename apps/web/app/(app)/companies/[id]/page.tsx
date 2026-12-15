@@ -1,4 +1,5 @@
 "use client";
+import { PageHeader } from "@/components/PageHeader";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
@@ -24,7 +25,7 @@ export default function CompanyDetailPage() {
   if (company.loading && !company.data) return <Loading />;
   if (company.error || !company.data) {
     return (
-      <div className="space-y-3">
+      <div className="space-y-3 p-5 pb-16">
         <Alert>{company.status === 404 ? "This company does not exist." : company.error}</Alert>
         <Link href="/companies" className="text-sm text-indigo-600 hover:underline">Back to companies</Link>
       </div>
@@ -48,7 +49,8 @@ export default function CompanyDetailPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 p-5 pb-16">
+      <PageHeader title="Companies" />
       <Link href="/companies" className="inline-flex items-center gap-1.5 text-sm text-indigo-600 hover:underline"><Icon icon={faArrowLeft} className="text-xs" />All companies</Link>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>

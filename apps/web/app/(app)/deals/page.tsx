@@ -9,7 +9,8 @@ import { ExportCsvButton } from "@/components/crm/ExportCsvButton";
 import { StageBadge } from "@/components/crm/badges";
 import { Alert, Button, EmptyState, Icon, Input, Loading, Pagination, Select, Table, TBody, Td, Th, THead } from "@/components/ui";
 import { formatDate, formatMoney, STAGE_LABEL, toOptions } from "@/lib/format";
-import { useApi, useUrlState } from "@/lib/hooks";
+import { useApi, useOnNewParam, useUrlState } from "@/lib/hooks";
+import { PageHeader } from "@/components/PageHeader";
 import type { Deal, Paginated, UserOption } from "@/lib/types";
 import { faHandshake, faPlus, faTable, faTableColumns, faXmark } from "@fortawesome/free-solid-svg-icons";
 
@@ -28,6 +29,7 @@ function DealsList() {
   const router = useRouter();
   const url = useUrlState(); // all list state lives in the URL
   const [showCreate, setShowCreate] = useState(false);
+  useOnNewParam(() => setShowCreate(true));
 
   // The search box keeps its own text and writes to the URL after the user stops typing
   const [searchText, setSearchText] = useState(url.get("search"));
@@ -79,14 +81,11 @@ function DealsList() {
   const rows = deals.data?.data ?? [];
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-start justify-between gap-2">
-        <h1 className="text-2xl font-semibold text-slate-900">Deals</h1>
-        <div className="flex flex-wrap items-start justify-end gap-2">
-          {!board && <ExportCsvButton path="/deals/export" query={exportQuery} />}
-          <Button onClick={() => setShowCreate(true)} icon={faPlus}>New deal</Button>
-        </div>
-      </div>
+    <div className="space-y-4 p-5 pb-16">
+      <PageHeader title="Deals" actions={<>
+      {!board && <ExportCsvButton path="/deals/export" query={exportQuery} />}
+      <Button onClick={() => setShowCreate(true)} icon={faPlus}>New deal</Button>
+      </>} />
 
       <div className="flex flex-wrap items-end gap-3">
         <div className="flex gap-1 rounded-lg bg-slate-100 p-1" role="group" aria-label="View">

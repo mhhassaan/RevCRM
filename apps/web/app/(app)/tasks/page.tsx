@@ -7,7 +7,8 @@ import { Alert, Badge, Button, EmptyState, Loading, Pagination, Select, Table, T
 import { api } from "@/lib/api";
 import { errText } from "@/lib/errors";
 import { formatDateTime, TASK_STATUS_LABEL, TASK_STATUS_TONE, toOptions } from "@/lib/format";
-import { useApi, useUrlState } from "@/lib/hooks";
+import { useApi, useOnNewParam, useUrlState } from "@/lib/hooks";
+import { PageHeader } from "@/components/PageHeader";
 import { ExportCsvButton } from "@/components/crm/ExportCsvButton";
 import type { Paginated, Task, TaskStatus, UserOption } from "@/lib/types";
 import { faCheck, faClock, faListCheck, faPen, faPlus, faRobot, faRotateLeft, faXmark } from "@fortawesome/free-solid-svg-icons";
@@ -41,6 +42,7 @@ function TasksList() {
   const isAdmin = me.role === "ADMIN";
   const url = useUrlState();
   const [creating, setCreating] = useState(false);
+  useOnNewParam(() => setCreating(true));
   const [editing, setEditing] = useState<Task | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -82,14 +84,11 @@ function TasksList() {
   const hasFilters = !!(url.get("status") && view === "all") || !!url.get("assigneeId");
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-start justify-between gap-2">
-        <h1 className="text-2xl font-semibold text-slate-900">Tasks</h1>
-        <div className="flex flex-wrap items-start justify-end gap-2">
-          <ExportCsvButton path="/tasks/export" query={exportQuery} />
-          <Button onClick={() => setCreating(true)} icon={faPlus}>New task</Button>
-        </div>
-      </div>
+    <div className="space-y-4 p-5 pb-16">
+      <PageHeader title="Tasks" actions={<>
+      <ExportCsvButton path="/tasks/export" query={exportQuery} />
+      <Button onClick={() => setCreating(true)} icon={faPlus}>New task</Button>
+      </>} />
 
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex gap-1 rounded-lg bg-slate-100 p-1" role="tablist">

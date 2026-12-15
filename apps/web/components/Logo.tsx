@@ -1,22 +1,14 @@
 import { faArrowTrendUp } from "@fortawesome/free-solid-svg-icons";
 import { Icon } from "@/components/ui/Icon";
 
-/** RevCRM brand: a revenue-trend icon in an indigo rounded square + the "RevCRM" wordmark. */
-export function Logo({ size = "md" }: { size?: "md" | "lg" }) {
-  const big = size === "lg";
+/** RevCRM brand: a trend icon in an indigo rounded square, optionally with the wordmark. */
+export function Logo({ wordmark = true, className = "" }: { wordmark?: boolean; className?: string }) {
   return (
-    <span className="inline-flex items-center gap-2.5">
-      <span
-        className={`inline-flex items-center justify-center rounded-lg bg-indigo-600 text-white shadow-sm ${
-          big ? "h-11 w-11 text-xl" : "h-8 w-8 text-base"
-        }`}
-      >
+    <span className={`inline-flex items-center gap-2.5 ${className}`}>
+      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-indigo-600 text-[15px] text-white">
         <Icon icon={faArrowTrendUp} />
       </span>
-      <span className={`tracking-tight text-slate-900 ${big ? "text-3xl" : "text-xl"}`}>
-        <span className="font-bold text-indigo-600">Rev</span>
-        <span className="font-semibold">CRM</span>
-      </span>
+      {wordmark && <span className="text-[15px] font-semibold tracking-[-0.02em] text-slate-900">RevCRM</span>}
     </span>
   );
 }

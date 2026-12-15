@@ -1,36 +1,39 @@
 "use client";
 import Link from "next/link";
-import { Suspense } from "react";
-import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
+import { Suspense, useState, type FormEvent } from "react";
+import { faRotate } from "@fortawesome/free-solid-svg-icons";
 import { useCurrentUser } from "@/components/AppShell";
-import { Alert, Button, Card, Icon, EmptyState, Input, Select, Table, TBody, Td, Th, THead } from "@/components/ui";
-import { formatMoney, STAGE_LABEL, STATUS_LABEL } from "@/lib/format";
-import { useApi, useUrlState } from "@/lib/hooks";
-import type { DashboardSummary, LeadStatus, UserOption } from "@/lib/types";
-import { faBullseye, faFilter, faHandshake, faListCheck, faRotate, faTriangleExclamation, faTrophy, faUsers } from "@fortawesome/free-solid-svg-icons";
+import { Page } from "@/components/Page";
+import { PageHeader } from "@/components/PageHeader";
+import { Alert, Button, buttonClass, Card, Dot, EmptyState, Popover, Segmented, Select, Input, Skeleton, Table, TBody, Td, Th, THead, useToast } from "@/components/ui";
+import { api } from "@/lib/api";
+import { errText } from "@/lib/errors";
+import { formatDay, formatMoney, plural, STAGE_COLOR, STAGE_LABEL, STATUS_COLOR, STATUS_LABEL } from "@/lib/format";
+import { notifyTasksChanged, useApi, useUrlState } from "@/lib/hooks";
+import type { DashboardSummary, LeadStatus, Paginated, Task, UserOption } from "@/lib/types";
 
 // useSearchParams needs a Suspense boundary in the App Router
 export default function DashboardPage() {
   return (
-    <Suspense fallback={<Skeleton />}>
+    <Suspense fallback={<Page><DashboardSkeleton /></Page>}>
       <Dashboard />
     </Suspense>
   );
 }
 
 // ---------- date range presets (UTC days, same as the API) ----------
-const PRESETS = [
-  { value: "7d", label: "Last 7 days" },
-  { value: "30d", label: "Last 30 days" },
+type Preset = "7d" | "30d" | "90d" | "month" | "custom";
+const PRESETS: { value: Preset; label: string }[] = [
+  { value: "7d", label: "7d" },
+  { value: "30d", label: "30d" },
+  { value: "90d", label: "90d" },
   { value: "month", label: "This month" },
-  { value: "90d", label: "Last 90 days" },
-  { value: "custom", label: "Custom" },
 ];
 const DAY = 86_400_000;
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 const isValidDay = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
 
-/** from/to (YYYY-MM-DD) for a preset. "to" is always today; `inclusive` days back counts today. */
+/** from/to (YYYY-MM-DD) for a preset. "to" is always today; N days back counts today. */
 function presetRange(preset: string): { from: string; to: string } {
   const now = new Date();
   const to = isoDay(now);
@@ -39,20 +42,21 @@ function presetRange(preset: string): { from: string; to: string } {
   return { from: isoDay(new Date(now.getTime() - (days - 1) * DAY)), to };
 }
 
-/** "2025-06-01" -> "Jun 1, 2025" without time zone shifting. */
-const showDay = (s: string) =>
-  new Date(`${s}T00:00:00Z`).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
+/** "2025-06-01" -> "Jun 1" (or with year) without time zone shifting. */
+const showDay = (s: string, year = false) =>
+  new Date(`${s}T00:00:00Z`).toLocaleDateString(undefined, { ...(year ? { year: "numeric" } : {}), month: "short", day: "numeric", timeZone: "UTC" });
 
-const percent = (r: number | null) => (r === null ? "-" : `${Math.round(r * 100)}%`);
+const percent = (r: number | null) => (r === null ? "None" : `${Math.round(r * 100)}%`);
 
 function Dashboard() {
   const me = useCurrentUser();
+  const toast = useToast();
   const isAdmin = me.role === "ADMIN";
   const url = useUrlState();
 
-  const preset = PRESETS.some((p) => p.value === url.get("preset")) ? url.get("preset") : "30d";
-  const custom = { from: url.get("from"), to: url.get("to") };
-  const range = preset === "custom" ? custom : presetRange(preset);
+  const rawPreset = url.get("preset");
+  const preset: Preset = ([...PRESETS.map((p) => p.value), "custom"] as string[]).includes(rawPreset) ? (rawPreset as Preset) : "30d";
+  const range = preset === "custom" ? { from: url.get("from"), to: url.get("to") } : presetRange(preset);
   // Do not call the API for half-typed / inverted custom ranges; show a hint instead
   const rangeError =
     preset !== "custom" ? null
@@ -62,44 +66,61 @@ function Dashboard() {
   const ownerId = isAdmin ? url.get("ownerId") : "";
 
   const summary = useApi<DashboardSummary>(rangeError ? null : "/dashboard/summary", { from: range.from, to: range.to, ownerId });
+  const due = useApi<Paginated<Task>>("/tasks", { view: "all", status: "PENDING", sortBy: "dueDate", sortOrder: "asc", pageSize: 9, assigneeId: ownerId });
   const users = useApi<UserOption[]>(isAdmin ? "/users/options" : null);
 
-  function pickPreset(value: string) {
-    // Switching to Custom starts from the current range so the inputs are never empty
-    if (value === "custom") url.set({ preset: value, from: range.from, to: range.to });
+  function pickPreset(value: Preset) {
+    // Custom starts from the range on screen so the inputs are never empty
+    if (value === "custom") url.set({ preset: "custom", from: range.from, to: range.to });
     else url.set({ preset: value === "30d" ? "" : value, from: "", to: "" });
+  }
+
+  async function setTaskStatus(task: Task, status: "COMPLETED" | "PENDING", message: string) {
+    try {
+      await api(`/tasks/${task.id}`, { method: "PATCH", body: { status } });
+      due.reload();
+      summary.reload();
+      notifyTasksChanged();
+      toast(message, status === "COMPLETED" ? { action: { label: "Undo", onClick: () => setTaskStatus(task, "PENDING", "Task reopened") } } : undefined);
+    } catch (e) {
+      toast(errText(e));
+    }
   }
 
   const d = summary.data;
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Dashboard</h1>
-          <p className="text-sm text-slate-500">
-            {isAdmin ? (ownerId ? "Showing one sales rep" : "Overall view of all sales reps") : "Your personal dashboard"}
-            {!rangeError && <> &middot; range {showDay(range.from)} &ndash; {showDay(range.to)}</>}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="w-40"><Select aria-label="Date range" value={preset} onChange={(e) => pickPreset(e.target.value)} options={PRESETS} /></div>
-          {preset === "custom" && (
-            <>
-              <div className="w-40"><Input aria-label="From date" type="date" value={custom.from} max={custom.to || undefined} onChange={(e) => url.set({ from: e.target.value })} /></div>
-              <div className="w-40"><Input aria-label="To date" type="date" value={custom.to} min={custom.from || undefined} onChange={(e) => url.set({ to: e.target.value })} /></div>
-            </>
-          )}
-          {isAdmin && (
-            <div className="w-44">
-              <Select
-                aria-label="Sales rep"
-                value={ownerId}
-                onChange={(e) => url.set({ ownerId: e.target.value })}
-                options={[{ value: "", label: "All reps" }, ...(users.data ?? []).filter((u) => u.role === "SALES_REP").map((u) => ({ value: u.id, label: u.name }))]}
-              />
-            </div>
-          )}
-        </div>
+    <Page>
+      <PageHeader title="Dashboard" actions={<Link href="/leads?new=1" className={buttonClass("primary")}>New lead</Link>} />
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <Segmented
+          size="lg"
+          aria-label="Date range"
+          value={preset}
+          onChange={pickPreset}
+          options={[
+            ...PRESETS,
+            {
+              value: "custom" as Preset,
+              label: "Custom",
+              wrap: (button) => (
+                <Popover trigger={button} className="w-[260px] p-3">
+                  {({ close }) => <CustomRange from={range.from} to={range.to} onCancel={close} onApply={(from, to) => { close(); url.set({ preset: "custom", from, to }); }} />}
+                </Popover>
+              ),
+            },
+          ]}
+        />
+        {!rangeError && <span className="text-xs text-slate-500">{showDay(range.from)} to {showDay(range.to)}</span>}
+        {isAdmin && (
+          <div className="ml-auto w-44">
+            <Select
+              aria-label="Sales rep"
+              value={ownerId}
+              onChange={(e) => url.set({ ownerId: e.target.value })}
+              options={[{ value: "", label: "All reps" }, ...(users.data ?? []).filter((u) => u.role === "SALES_REP").map((u) => ({ value: u.id, label: u.name }))]}
+            />
+          </div>
+        )}
       </div>
 
       {rangeError && <Alert>{rangeError}</Alert>}
@@ -109,87 +130,124 @@ function Dashboard() {
           <Button variant="secondary" size="sm" onClick={summary.reload} icon={faRotate}>Try again</Button>
         </div>
       )}
-      {summary.loading && !d && !rangeError && !summary.error && <Skeleton />}
+      {summary.loading && !d && !rangeError && !summary.error && <DashboardSkeleton />}
 
       {d && (
-        <div className={`space-y-6 ${summary.loading ? "opacity-60 transition-opacity" : ""}`}>
-          <Kpis d={d} />
-          <div className="grid gap-6 lg:grid-cols-2">
-            <LeadsByStatus d={d} />
+        <div aria-busy={summary.loading} className="space-y-3">
+          <Kpis d={d} range={range} />
+          <div className="grid items-start gap-3 lg:grid-cols-3">
             <PipelineByStage d={d} />
+            <LeadsByStatus d={d} />
+            <TasksDue tasks={due.data?.data ?? []} total={d.tasks.pending} overdue={d.tasks.overdue} loading={due.loading && !due.data} onComplete={(t) => setTaskStatus(t, "COMPLETED", "Task completed")} />
+            {isAdmin && <RepTable d={d} />}
           </div>
-          <RepTable d={d} isAdmin={isAdmin} />
         </div>
       )}
-    </div>
+    </Page>
   );
 }
 
-// ---------- KPI cards ----------
-function Kpi({ title, icon, value, sub, note, href, tone }: { title: string; icon: IconDefinition; value: string | number; sub?: string; note: string; href?: string; tone?: "red" }) {
-  const body = (
-    <div className={`h-full rounded-lg border bg-white p-4 shadow-sm ${tone === "red" ? "border-red-200" : "border-slate-200"} ${href ? "transition-colors hover:border-indigo-300" : ""}`}>
-      <p className="flex items-center justify-between text-sm font-medium text-slate-600">
-        {title}
-        <span className={`flex h-8 w-8 items-center justify-center rounded-md text-base ${tone === "red" ? "bg-red-50 text-red-600" : "bg-indigo-50 text-indigo-600"}`}>
-          <Icon icon={icon} />
-        </span>
-      </p>
-      <p className={`mt-1 text-2xl font-semibold ${tone === "red" ? "text-red-600" : "text-slate-900"}`}>{value}</p>
-      {sub && <p className="mt-0.5 text-sm text-slate-600">{sub}</p>}
-      <p className="mt-2 text-xs uppercase tracking-wide text-slate-400">{note}</p>
-    </div>
-  );
-  return href ? <Link href={href}>{body}</Link> : body;
-}
-
-function Kpis({ d }: { d: DashboardSummary }) {
+function CustomRange({ from, to, onApply, onCancel }: { from: string; to: string; onApply: (from: string, to: string) => void; onCancel: () => void }) {
+  const [f, setF] = useState(isValidDay(from) ? from : "");
+  const [t, setT] = useState(isValidDay(to) ? to : "");
+  const bad = !!f && !!t && f > t;
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (f && t && !bad) onApply(f, t);
+  }
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-      <Kpi title="Total leads" icon={faBullseye} value={d.leads.total} sub={`${d.leads.newInRange} new in range`} note="Current" href="/leads" />
-      <Kpi title="Open deals" icon={faHandshake} value={d.deals.openCount} sub={`${formatMoney(d.deals.openValue)} pipeline`} note="Current" href="/deals" />
-      <Kpi
-        title="Won value"
-        icon={faTrophy}
-        value={formatMoney(d.deals.wonValue)}
-        sub={`${d.deals.wonCount} won, ${d.deals.lostCount} lost - win rate ${percent(d.deals.winRate)}`}
-        note="In selected range"
-      />
-      <Kpi title="Pending tasks" icon={faListCheck} value={d.tasks.pending} sub={`${d.tasks.dueToday} due today`} note="Current" href="/tasks" />
-      <Kpi title="Overdue tasks" icon={faTriangleExclamation} value={d.tasks.overdue} sub={`${d.tasks.completedInRange} completed in range`} note="Current" href="/tasks?view=overdue" tone={d.tasks.overdue > 0 ? "red" : undefined} />
+    <form onSubmit={submit} className="space-y-2.5" noValidate>
+      <Input label="From" type="date" value={f} onChange={(e) => setF(e.target.value)} />
+      <Input label="To" type="date" value={t} onChange={(e) => setT(e.target.value)} error={bad ? "Start date must be before the end date." : null} />
+      <div className="flex justify-end gap-2 pt-1">
+        <Button type="button" variant="secondary" size="sm" onClick={onCancel}>Cancel</Button>
+        <Button type="submit" size="sm" disabled={!f || !t || bad}>Apply</Button>
+      </div>
+    </form>
+  );
+}
+
+// ---------- KPI grid: 8 cells in one bordered panel ----------
+function Kpi({ title, value, sub, warn }: { title: string; value: string | number; sub: string; warn?: boolean }) {
+  return (
+    <div className="bg-white px-3.5 py-[11px]">
+      <p className="text-xs text-slate-500">{title}</p>
+      <p className={`mt-0.5 text-[22px] font-semibold leading-[1.2] tracking-[-0.02em] max-[1320px]:text-xl ${warn ? "text-warn" : ""}`}>{value}</p>
+      <p className="truncate text-[11.5px] text-slate-400">{sub}</p>
+    </div>
+  );
+}
+
+function Kpis({ d, range }: { d: DashboardSummary; range: { from: string; to: string } }) {
+  const open = d.leads.byStatus.NEW + d.leads.byStatus.CONTACTED + d.leads.byStatus.QUALIFIED;
+  const closed = d.deals.wonCount + d.deals.lostCount;
+  const avg = d.deals.openCount ? Math.round(d.deals.openValue / d.deals.openCount) : 0;
+  return (
+    <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-slate-200 bg-slate-200 md:grid-cols-4">
+      <Kpi title="Total leads" value={d.leads.total} sub={`${plural(open, "lead")} still open`} />
+      <Kpi title="New leads in range" value={d.leads.newInRange} sub={`${showDay(range.from)} to ${showDay(range.to)}`} />
+      <Kpi title="Open deals" value={d.deals.openCount} sub={`Avg ${formatMoney(avg)}`} />
+      <Kpi title="Open pipeline value" value={formatMoney(d.deals.openValue)} sub={`Across ${plural(d.deals.openCount, "deal")}`} />
+      <Kpi title="Won in range" value={formatMoney(d.deals.wonValue)} sub={`${plural(d.deals.wonCount, "deal")} closed`} />
+      <Kpi title="Win rate" value={percent(d.deals.winRate)} sub={closed ? `${d.deals.wonCount} won, ${d.deals.lostCount} lost` : "No closed deals in range"} />
+      <Kpi title="Pending tasks" value={d.tasks.pending} sub={`${d.tasks.dueToday} due today`} />
+      <Kpi title="Overdue tasks" value={d.tasks.overdue} sub={d.tasks.overdue ? "Needs attention" : "All caught up"} warn={d.tasks.overdue > 0} />
     </div>
   );
 }
 
 // ---------- bar lists (pure CSS bars) ----------
-function BarRow({ label, href, count, detail, max }: { label: string; href: string; count: number; detail?: string; max: number }) {
-  const pct = max > 0 ? Math.round((count / max) * 100) : 0;
+const textLink = "text-xs font-medium text-indigo-600 hover:underline";
+
+function Bar({ pct, color = "#818cf8", label }: { pct: number; color?: string; label: string }) {
   return (
-    <li>
-      <Link href={href} className="group block rounded-md px-2 py-1.5 hover:bg-slate-50">
-        <div className="flex items-baseline justify-between text-sm">
-          <span className="font-medium text-slate-700 group-hover:text-indigo-600">{label}</span>
-          <span className="text-slate-600">{count}{detail && <span className="ml-2 text-slate-400">{detail}</span>}</span>
-        </div>
-        <div className="mt-1 h-2 rounded-full bg-slate-100">
-          <div className="h-2 rounded-full bg-indigo-500" style={{ width: `${pct}%` }} role="presentation" />
-        </div>
-      </Link>
-    </li>
+    <div className="h-1.5 overflow-hidden rounded-[3px] bg-slate-100" role="img" aria-label={label}>
+      <div className="h-full rounded-[3px]" style={{ width: `${pct}%`, background: color }} />
+    </div>
+  );
+}
+
+function PipelineByStage({ d }: { d: DashboardSummary }) {
+  const max = Math.max(1, ...d.deals.byStage.map((s) => s.value));
+  return (
+    <Card title="Pipeline by stage" flush actions={<Link href="/deals" className={textLink}>Open deals</Link>}>
+      {d.deals.openCount === 0 ? (
+        <EmptyState title="No open deals" hint="Open deals are grouped by stage here." />
+      ) : (
+        <ul>
+          {d.deals.byStage.map((s) => (
+            <li key={s.stage} className="border-b border-slate-100 last:border-b-0">
+              <Link href={`/deals?stage=${s.stage}`} className="grid grid-cols-[104px_24px_70px_1fr] items-center gap-2 px-3.5 py-2 hover:bg-slate-50">
+                <span className="flex items-center gap-[7px] whitespace-nowrap"><Dot color={STAGE_COLOR[s.stage]} />{STAGE_LABEL[s.stage]}</span>
+                <span className="text-right text-slate-500">{s.count}</span>
+                <span className="text-right">{formatMoney(s.value)}</span>
+                <Bar pct={Math.round((s.value / max) * 100)} label={`${formatMoney(s.value)} in ${STAGE_LABEL[s.stage]}`} />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }
 
 function LeadsByStatus({ d }: { d: DashboardSummary }) {
   const statuses = Object.keys(STATUS_LABEL) as LeadStatus[];
-  const max = Math.max(...statuses.map((s) => d.leads.byStatus[s]));
+  const max = Math.max(1, ...statuses.map((s) => d.leads.byStatus[s]));
   return (
-    <Card title="Leads by status (current)" icon={faBullseye}>
+    <Card title="Leads by status" flush actions={<Link href="/leads" className={textLink}>Open leads</Link>}>
       {d.leads.total === 0 ? (
-        <EmptyState icon={faBullseye} title="No leads yet" hint="Leads you create will show up here." />
+        <EmptyState title="No leads yet" hint="Leads you create show up here." />
       ) : (
-        <ul className="space-y-1">
+        <ul>
           {statuses.map((s) => (
-            <BarRow key={s} label={STATUS_LABEL[s]} count={d.leads.byStatus[s]} max={max} href={`/leads?status=${s}`} />
+            <li key={s} className="border-b border-slate-100 last:border-b-0">
+              <Link href={`/leads?status=${s}`} className="grid grid-cols-[104px_24px_1fr] items-center gap-2 px-3.5 py-2 hover:bg-slate-50">
+                <span className="flex items-center gap-[7px] whitespace-nowrap"><Dot color={STATUS_COLOR[s]} />{STATUS_LABEL[s]}</span>
+                <span className="text-right text-slate-500">{d.leads.byStatus[s]}</span>
+                <Bar pct={Math.round((d.leads.byStatus[s] / max) * 100)} color={STATUS_COLOR[s]} label={`${d.leads.byStatus[s]} of ${d.leads.total}`} />
+              </Link>
+            </li>
           ))}
         </ul>
       )}
@@ -197,56 +255,78 @@ function LeadsByStatus({ d }: { d: DashboardSummary }) {
   );
 }
 
-function PipelineByStage({ d }: { d: DashboardSummary }) {
-  const max = Math.max(...d.deals.byStage.map((s) => s.count));
+// ---------- tasks due ----------
+function recordOf(t: Task): { href: string; name: string } | null {
+  if (t.deal) return { href: `/deals/${t.deal.id}`, name: t.deal.title };
+  if (t.lead) return { href: `/leads/${t.lead.id}`, name: t.lead.name };
+  if (t.contact) return { href: `/contacts/${t.contact.id}`, name: t.contact.name };
+  return null;
+}
+
+function TasksDue({ tasks, total, overdue, loading, onComplete }: { tasks: Task[]; total: number; overdue: number; loading: boolean; onComplete: (t: Task) => void }) {
   return (
-    <Card title="Open pipeline by stage (current)" icon={faFilter}>
-      {d.deals.openCount === 0 ? (
-        <EmptyState icon={faHandshake} title="No open deals" hint="Open deals will be grouped by stage here." />
+    <Card
+      title="Tasks due"
+      flush
+      actions={<span>{overdue > 0 && `${overdue} overdue, `}{total} pending</span>}
+    >
+      {loading ? (
+        <div className="space-y-3 p-3.5" role="status" aria-label="Loading tasks">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-3" />)}</div>
+      ) : tasks.length === 0 ? (
+        <EmptyState title="No pending tasks" />
       ) : (
-        <ul className="space-y-1">
-          {d.deals.byStage.map((s) => (
-            <BarRow key={s.stage} label={STAGE_LABEL[s.stage]} count={s.count} detail={formatMoney(s.value)} max={max} href={`/deals?stage=${s.stage}`} />
-          ))}
+        <ul>
+          {tasks.map((t) => {
+            const rec = recordOf(t);
+            return (
+              <li key={t.id} className="flex items-center gap-2.5 border-b border-slate-100 px-3.5 py-[7px] last:border-b-0">
+                <input type="checkbox" checked={false} className="size-[15px] shrink-0 accent-indigo-600" aria-label={`Complete: ${t.title}`} onChange={() => onComplete(t)} />
+                <Link href={rec?.href ?? "/tasks"} title={t.title} className="min-w-0 flex-1 truncate hover:underline">
+                  {t.title}{rec && <span className="text-slate-500"> - {rec.name}</span>}
+                </Link>
+                <span className={`whitespace-nowrap text-xs ${t.isOverdue ? "text-warn" : "text-slate-500"}`}>{formatDay(t.dueDate)}</span>
+              </li>
+            );
+          })}
         </ul>
       )}
     </Card>
   );
 }
 
-// ---------- per-rep table ----------
-function RepTable({ d, isAdmin }: { d: DashboardSummary; isAdmin: boolean }) {
-  const title = isAdmin && d.scope === "all" ? "Sales rep summary" : "My summary";
+// ---------- per-rep table (admin) ----------
+function RepTable({ d }: { d: DashboardSummary }) {
+  const num = "text-right";
   return (
-    <Card title={title} icon={faUsers}>
+    <Card title="Summary by rep" flush className="lg:col-span-2" actions={<span>Won value is for the selected range</span>}>
       {d.reps.length === 0 ? (
-        <EmptyState icon={faUsers} title="No sales reps yet" />
+        <EmptyState title="No sales reps yet" />
       ) : (
-        <Table>
+        <Table className="rounded-none border-0">
           <THead>
             <tr>
-              <Th>{isAdmin ? "Rep" : "Name"}</Th>
-              <Th>Leads</Th>
-              <Th>Open deals</Th>
-              <Th>Pipeline value</Th>
-              <Th>Won value (range)</Th>
-              <Th>Pending tasks</Th>
-              <Th>Overdue tasks</Th>
+              <Th>Rep</Th>
+              <Th className={num}>Leads</Th>
+              <Th className={num}>Open deals</Th>
+              <Th className={num}>Pipeline value</Th>
+              <Th className={num}>Won in range</Th>
+              <Th className={num}>Pending tasks</Th>
+              <Th className={num}>Overdue tasks</Th>
             </tr>
           </THead>
           <TBody>
             {d.reps.map((r) => (
               <tr key={r.userId ?? "unassigned"}>
-                <Td>
-                  <span className="font-medium text-slate-900">{r.name}</span>
-                  {!r.isActive && <span className="ml-2 text-xs text-slate-400">(inactive)</span>}
+                <Td className="font-medium text-slate-900">
+                  {r.name}
+                  {!r.isActive && <span className="ml-2 text-xs font-normal text-slate-400">(inactive)</span>}
                 </Td>
-                <Td>{r.leads}</Td>
-                <Td>{r.openDeals}</Td>
-                <Td>{formatMoney(r.openValue)}</Td>
-                <Td>{formatMoney(r.wonValue)}</Td>
-                <Td>{r.pendingTasks}</Td>
-                <Td><span className={r.overdueTasks > 0 ? "font-medium text-red-600" : ""}>{r.overdueTasks}</span></Td>
+                <Td className={num}>{r.leads}</Td>
+                <Td className={num}>{r.openDeals}</Td>
+                <Td className={num}>{formatMoney(r.openValue)}</Td>
+                <Td className={num}>{formatMoney(r.wonValue)}</Td>
+                <Td className={num}>{r.pendingTasks}</Td>
+                <Td className={`${num} ${r.overdueTasks > 0 ? "text-warn" : ""}`}>{r.overdueTasks}</Td>
               </tr>
             ))}
           </TBody>
@@ -257,18 +337,21 @@ function RepTable({ d, isAdmin }: { d: DashboardSummary; isAdmin: boolean }) {
 }
 
 // ---------- loading skeleton ----------
-function Skeleton() {
-  const block = "animate-pulse rounded-lg bg-slate-200";
+function DashboardSkeleton() {
   return (
-    <div className="space-y-6" aria-busy="true" aria-label="Loading dashboard">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        {[0, 1, 2, 3, 4].map((i) => <div key={i} className={`${block} h-28`} />)}
+    <div className="space-y-3" role="status" aria-label="Loading dashboard">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-slate-200 bg-slate-200 md:grid-cols-4">
+        {Array.from({ length: 8 }, (_, i) => (
+          <div key={i} className="space-y-2 bg-white px-3.5 py-3">
+            <Skeleton className="h-2.5 w-1/2" />
+            <Skeleton className="h-5 w-2/3" />
+            <Skeleton className="h-2.5 w-3/4" />
+          </div>
+        ))}
       </div>
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className={`${block} h-64`} />
-        <div className={`${block} h-64`} />
+      <div className="grid gap-3 lg:grid-cols-3">
+        {[0, 1, 2].map((i) => <Skeleton key={i} className="h-60 rounded-lg" />)}
       </div>
-      <div className={`${block} h-40`} />
     </div>
   );
 }

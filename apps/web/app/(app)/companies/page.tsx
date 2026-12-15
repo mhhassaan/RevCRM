@@ -3,7 +3,8 @@ import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { CompanyForm } from "@/components/crm/CompanyForm";
 import { Alert, Button, EmptyState, Input, Loading, Modal, Pagination, Table, TBody, Td, Th, THead } from "@/components/ui";
-import { useApi, useUrlState } from "@/lib/hooks";
+import { useApi, useOnNewParam, useUrlState } from "@/lib/hooks";
+import { PageHeader } from "@/components/PageHeader";
 import { ExportCsvButton } from "@/components/crm/ExportCsvButton";
 import type { Company, Paginated } from "@/lib/types";
 import { faBuilding, faPlus } from "@fortawesome/free-solid-svg-icons";
@@ -19,6 +20,7 @@ export default function CompaniesPage() {
 function CompaniesList() {
   const url = useUrlState();
   const [showCreate, setShowCreate] = useState(false);
+  useOnNewParam(() => setShowCreate(true));
   const [searchText, setSearchText] = useState(url.get("search"));
   useEffect(() => {
     if (searchText === url.get("search")) return;
@@ -40,14 +42,11 @@ function CompaniesList() {
   const rows = companies.data?.data ?? [];
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-start justify-between gap-2">
-        <h1 className="text-2xl font-semibold text-slate-900">Companies</h1>
-        <div className="flex flex-wrap items-start justify-end gap-2">
-          <ExportCsvButton path="/companies/export" query={exportQuery} />
-          <Button onClick={() => setShowCreate(true)} icon={faPlus}>New company</Button>
-        </div>
-      </div>
+    <div className="space-y-4 p-5 pb-16">
+      <PageHeader title="Companies" actions={<>
+      <ExportCsvButton path="/companies/export" query={exportQuery} />
+      <Button onClick={() => setShowCreate(true)} icon={faPlus}>New company</Button>
+      </>} />
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-64"><Input placeholder="Search by name" value={searchText} onChange={(e) => setSearchText(e.target.value)} /></div>
         <label className="flex items-center gap-2 pb-2 text-sm text-slate-700">

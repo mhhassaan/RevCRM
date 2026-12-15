@@ -7,7 +7,8 @@ import { PriorityBadge, StatusBadge } from "@/components/crm/badges";
 import { LeadForm } from "@/components/crm/LeadForm";
 import { Alert, Button, EmptyState, Input, Loading, Modal, Pagination, Select, Table, TBody, Td, Th, THead } from "@/components/ui";
 import { formatDate, PRIORITY_LABEL, SOURCE_LABEL, STATUS_LABEL, toOptions } from "@/lib/format";
-import { useApi, useUrlState } from "@/lib/hooks";
+import { useApi, useOnNewParam, useUrlState } from "@/lib/hooks";
+import { PageHeader } from "@/components/PageHeader";
 import type { Lead, Paginated, UserOption } from "@/lib/types";
 import { faBullseye, faPlus, faXmark } from "@fortawesome/free-solid-svg-icons";
 
@@ -27,6 +28,7 @@ function LeadsList() {
   const isAdmin = me.role === "ADMIN";
   const url = useUrlState(); // all list state lives in the URL
   const [showCreate, setShowCreate] = useState(false);
+  useOnNewParam(() => setShowCreate(true));
 
   // The search box keeps its own text and writes to the URL after the user stops typing
   const [searchText, setSearchText] = useState(url.get("search"));
@@ -77,14 +79,11 @@ function LeadsList() {
   const rows = leads.data?.data ?? [];
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-start justify-between gap-2">
-        <h1 className="text-2xl font-semibold text-slate-900">Leads</h1>
-        <div className="flex flex-wrap items-start justify-end gap-2">
-          <ExportCsvButton path="/leads/export" query={exportQuery} />
-          <Button onClick={() => setShowCreate(true)} icon={faPlus}>New lead</Button>
-        </div>
-      </div>
+    <div className="space-y-4 p-5 pb-16">
+      <PageHeader title="Leads" actions={<>
+      <ExportCsvButton path="/leads/export" query={exportQuery} />
+      <Button onClick={() => setShowCreate(true)} icon={faPlus}>New lead</Button>
+      </>} />
 
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-60">
