@@ -1,6 +1,6 @@
 # RevCRM — AI-powered CRM & sales management
 
-**RevCRM** is a full-stack CRM for small sales teams. Sales reps manage leads, contacts, companies, deals and follow-up tasks; admins manage users and see the whole pipeline on a dashboard. An AI assistant (DeepSeek, called only from the backend) summarises a lead and drafts a follow-up email, and one automation turns a *Qualified* lead into a follow-up task, exactly once.
+**RevCRM** is a full-stack CRM for small sales teams. Sales reps manage leads, contacts, companies, deals and follow-up tasks; admins manage users and see the whole pipeline on a dashboard. An AI assistant (DeepSeek, called only from the backend) summarises a lead and drafts a follow-up email, and four built-in automation rules (switchable by an admin) create follow-up tasks at key moments, each exactly once.
 
 Built as an internship project: NestJS + Prisma + PostgreSQL API, Next.js web app, automated unit and end-to-end tests.
 
@@ -27,9 +27,14 @@ Built as an internship project: NestJS + Prisma + PostgreSQL API, Next.js web ap
 - **Sales trend charts:** the dashboard has two hand-written SVG bar charts, Won revenue and New leads, bucketed per day (range up to 31 days), ISO week (up to 26 weeks) or month, following the date range and the rep filter. `GET /api/dashboard/trends` uses the same range parsing, UTC days and role scoping as the summary; the sum of the won bars equals "Won in range". Hover or use the arrow keys for exact values; a hidden table gives screen readers every bucket.
 - **Interface:** collapsible sidebar (button or `[`), list and detail side by side for leads, deals, contacts and companies (J/K to move, Enter to open, `/` to search), and a Ctrl/Cmd+K command palette to find any record, create one or jump to a page. Filters and pagination live in the URL, so reloads and shared links keep them.
 - **AI assistant:** lead summary with suggested follow-ups, and an editable email draft (purpose/tone/instructions). Nothing is sent and no CRM record is changed by AI.
-- **Automation:** lead becomes *Qualified* -> follow-up task due in 2 days, created once per lead, atomically and safe against duplicate/concurrent requests.
-- **In-app notifications:** a bell in the top bar with an unread count (polled every 60 s and on window focus) and a popover with the latest 10. Notified: the new owner of a lead assigned by someone else, the assignee of a task created/reassigned by someone else, a deal owner when someone else moves the deal's stage (from/to in the title), and the assignee of the Qualified automation's follow-up task. You are never notified about your own actions. Click a row to mark it read and open the lead, deal or task list; "Mark all read" clears the rest. API: `GET /notifications`, `GET /notifications/unread-count`, `PATCH /notifications/:id/read`, `POST /notifications/read-all` (own notifications only; someone else's id is a 404).
-- **Quality:** Swagger docs, 189 unit + 161 end-to-end tests, consistent error format, seed data.
+- **Automation:** four built-in rules, each firing **once per lead or deal**, in the same transaction as the change that triggers it, safe against duplicate and concurrent requests. Tasks are assigned to the record's owner (or the person acting, if there is no owner), have source `AUTOMATION` (shown with an "Automation" badge) and notify the assignee.
+  - *First contact:* a lead is created (form or CSV import) -> task "First contact: {lead}", due in 1 day.
+  - *Qualified follow-up:* a lead becomes Qualified -> task "Follow up with qualified lead: {lead}", due in 2 days.
+  - *Proposal follow-up:* a deal moves to Proposal (or is created there) -> task "Follow up on proposal: {deal}", due in 3 days.
+  - *Won kick-off:* a deal moves to Won (or is created Won) -> task "Kick-off: {deal}", due in 1 day, and the deal's lead is set to Converted with a note on the lead (skipped if it is already Converted or archived).
+- **Automations page (admin):** `/automations` lists the four rules with a plain sentence, an on/off switch, a "Due in N days" field (1-30) and how often each has run. Changes apply to new events only: turning a rule on does **not** create tasks for leads or deals that changed earlier. API: `GET /api/automation/rules` (any signed-in user), `PATCH /api/automation/rules/:key` (admin, `{ enabled?, dueInDays? }`).
+- **In-app notifications:** a bell in the top bar with an unread count (polled every 60 s and on window focus) and a popover with the latest 10. Notified: the new owner of a lead assigned by someone else, the assignee of a task created/reassigned by someone else, a deal owner when someone else moves the deal's stage (from/to in the title), and the assignee of a task an automation rule created. You are never notified about your own actions. Click a row to mark it read and open the lead, deal or task list; "Mark all read" clears the rest. API: `GET /notifications`, `GET /notifications/unread-count`, `PATCH /notifications/:id/read`, `POST /notifications/read-all` (own notifications only; someone else's id is a 404).
+- **Quality:** Swagger docs, 203 unit + 199 end-to-end tests, consistent error format, seed data.
 
 ## Tech stack
 
@@ -58,7 +63,7 @@ RevCRM/
 │   │   │   ├── leads/ companies/ contacts/ deals/ tasks/ activities/
 │   │   │   ├── dashboard/    metrics + date-range handling
 │   │   │   ├── ai/           AiProvider interface, DeepSeek provider, prompt/context builders, parsing
-│   │   │   ├── automation/   lead-qualified rule + idempotency
+│   │   │   ├── automation/   the four rules, idempotency, rule settings (GET/PATCH)
 │   │   │   ├── common/       guards, decorators, ownership helpers, exception filter, pagination DTO
 │   │   │   ├── prisma/       PrismaService
 │   │   │   └── setup.ts      helmet, global pipes/filters/CORS + Swagger config (shared with tests)
@@ -217,8 +222,8 @@ The seed contains 6 companies, 12 contacts, 30 leads in all statuses, 14 deals a
 ## Testing
 
 ```bash
-npm test              # unit tests: 17 suites, 189 tests, no database needed
-npm run test:e2e      # end-to-end tests: 10 suites, 161 tests, need PostgreSQL (crm_test)
+npm test              # unit tests: 18 suites, 203 tests, no database needed
+npm run test:e2e      # end-to-end tests: 11 suites, 199 tests, need PostgreSQL (crm_test)
 ```
 
 **Safety guard:** the e2e global setup resets the database named in `apps/api/.env.test` (`prisma migrate reset`). It refuses to run unless that `DATABASE_URL` contains `crm_test`, so it can never wipe your dev database. Test workers also load `.env.test` instead of `.env`.
@@ -232,7 +237,7 @@ npm run test:e2e      # end-to-end tests: 10 suites, 161 tests, need PostgreSQL 
 - Dashboard: UTC date-range resolution, inclusive `to`, validation.
 - AI: prompt context building (fields included, newest activities, truncation, "unknown" for missing data, **never email/phone**), response parsing/validation, DeepSeek provider with mocked `fetch` (missing key -> 503, timeout -> 504, non-2xx and garbage -> 502).
 - CSV util (RFC 4180 quoting, injection prefix, BOM/CRLF, row cap), the CSV parser and import normalisation (headers, aliases, enums, formula guard, row limits) and the pure board assembly.
-- Automation: transition detection (only into Qualified), assignee choice, duplicate event creates nothing.
+- Automation: transition detection for all four rules (only into Qualified / Proposal / Won), assignee choice, due days, a disabled rule writes no run row, duplicate event creates nothing, Won converts the lead only when it should; the rule definitions and defaults.
 
 **End-to-end tests** (full Nest app + Supertest + real PostgreSQL):
 
@@ -243,7 +248,8 @@ npm run test:e2e      # end-to-end tests: 10 suites, 161 tests, need PostgreSQL 
 - Deals / tasks / activities: stage changes with history and `closedAt`, reopen, task upcoming/overdue/all views, completing sets `completedAt`, a task must link a lead, deal or contact.
 - Dashboard: exact numbers for admin and rep, date range moving won value, inclusive end date, owner filter, foreign `ownerId` ignored.
 - AI (provider mocked): shapes of summary/draft, options reach the prompt, 404 on foreign lead, 504 timeout, 502 provider error / invalid output, no email/phone in the prompt, no CRM record changed.
-- Automation: one AUTOMATION task when a lead is qualified, once per lead even after Qualified -> Contacted -> Qualified, event replay creates nothing, **two concurrent requests create exactly one task and one run row**, created-as-Qualified, unowned lead.
+- Automation (`ai-automation.e2e-spec.ts`): one AUTOMATION task when a lead is qualified, once per lead even after Qualified -> Contacted -> Qualified, event replay creates nothing, **two concurrent requests create exactly one task and one run row**, created-as-Qualified, unowned lead.
+- Automation rules (`automation-rules.e2e-spec.ts`): every rule fires once (repeat transitions and replays create nothing), due date follows `dueInDays`, a **disabled rule creates nothing and leaves no run row** so re-enabling fires on the next new event (no back-fill), Won converts the lead and writes the note **in the same transaction** (a failure after the rule rolls everything back), owner/actor assignment and notifications, `GET`/`PATCH /api/automation/rules` shape, run counts, validation, 401/403/404. The rule settings table is configuration: specs never wipe it and restore the defaults afterwards.
 
 - Board and export (`kanban-export.e2e-spec.ts`): 6 columns in pipeline order, counts/totals, rep scope, Won/Lost only last 90 days, archived excluded, card caps, a PATCH stage move shows on the board; CSV content type, filename, BOM, header row, row count equals the filtered list, rep export excludes others' leads, filters, formula-injection prefix, overdue tasks view, 401.
 - Security (`security.e2e-spec.ts`): helmet headers present and `X-Powered-By` absent, Swagger UI still served; login blocked after 5 attempts with the standard 429 body and `Retry-After` (even the correct password is refused while blocked), clients counted separately by IP, AI endpoints blocked after their limit without calling the provider, general limit on other routes. This suite lowers the limits for its own app and restores them afterwards.
@@ -328,7 +334,7 @@ List endpoints return `{ "data": [...], "meta": { "page", "pageSize", "total", "
 
 **AI.** The API key lives only on the server and the call goes through an `AiProvider` interface (DeepSeek implementation), so it is swappable and mockable in tests. *Data minimisation:* only name, company, status, priority, source, notes, a few recent activity notes, deals and open tasks are sent; **never email or phone**. The prompt tells the model to use only the given facts and to say "unknown" instead of inventing details (anti-hallucination). Email drafts are requested as JSON and validated. Error mapping: no key -> **503**, timeout -> **504**, provider error or unusable output -> **502** (the provider's response body is never echoed). AI output is returned to the UI only: it never writes CRM records and never sends email; the user edits and copies the draft.
 
-**Automation.** When a lead becomes Qualified (edited, or created as Qualified), a task "Follow up with qualified lead" is created in the **same transaction** as the status change, due in 2 days, assigned to the lead's owner. Idempotency comes from the database: `AutomationRun` has `UNIQUE (rule, entityId)` and the service inserts with `INSERT ... ON CONFLICT DO NOTHING` (`createMany({ skipDuplicates: true })`). One affected row means "I own this event, create the task"; zero rows means "already handled". It is once per lead: moving it away and back creates no second task. A plain `INSERT` would also be unique-safe, but on conflict Postgres **aborts the whole transaction**, which would roll back the user's status change; `ON CONFLICT DO NOTHING` avoids that, and concurrent requests cannot both win.
+**Automation: a small fixed set of rules, not a rule builder.** Four built-in rules (first contact, Qualified follow-up, Proposal follow-up, Won kick-off) are code, because each needs its own logic (the Won rule also converts the lead) and a generic builder would be a lot of surface to get right and test. What an admin can change is stored: `AutomationRule` has one row per rule key with `enabled` and `dueInDays` (a `CHECK` keeps it between 1 and 30). Names and descriptions live in code. The migration inserts the four rows (all on), so a fresh deploy needs no seeding; a missing row counts as "enabled, default days". Every rule runs inside the transaction of the change that triggers it (lead create/update, deal create/stage change), so the status change, the task, the lead conversion and the notification are saved together or not at all. Idempotency comes from the database: `AutomationRun` has `UNIQUE (rule, entityId)` and the service inserts with `INSERT ... ON CONFLICT DO NOTHING` (`createMany({ skipDuplicates: true })`). One affected row means "I own this event, create the task"; zero rows means "already handled". It is once per lead or deal: moving a lead away from Qualified and back creates no second task. A plain `INSERT` would also be unique-safe, but on conflict Postgres **aborts the whole transaction**, which would roll back the user's change; `ON CONFLICT DO NOTHING` avoids that, and concurrent requests cannot both win. A **disabled rule returns before touching `AutomationRun`**, so it leaves no trace and is not "used up": enabling it later fires on the next new event, and it never back-fills events that happened while it was off (stated on the page). Won converts the lead by writing the status directly, not through the lead-status hook, so converting can never fire the lead rules; an already Converted or archived lead is left alone, and the first run is the only one (Won, Lost, Won again does not convert again).
 
 **Performance.** Prisma's `relationJoins` preview loads relations in one JOINed query instead of one query per relation; list endpoints run the page query and the count concurrently with `Promise.all` (not in a transaction); detail endpoints do a single lookup that doubles as the ownership check. Measured with 250 ms simulated database latency, a heavy page went from 4.8 s to 1.0 s.
 
@@ -342,7 +348,7 @@ List endpoints return `{ "data": [...], "meta": { "page", "pageSize", "total", "
 
 ## Optional features not implemented
 
-More automation rules (only Lead to Qualified creates a follow-up task today) are not implemented yet.
+None: every optional improvement from the brief is done (Kanban board, CSV export and import, notifications, lead scoring, trend charts, more automation rules).
 
 ## Troubleshooting
 
