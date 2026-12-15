@@ -25,7 +25,7 @@ export interface ApiErrorBody {
   timestamp: string;
 }
 
-// ---------- CRM records (Phase 2) ----------
+// ---------- CRM records ----------
 export type LeadStatus = "NEW" | "CONTACTED" | "QUALIFIED" | "CONVERTED" | "LOST";
 export type Priority = "LOW" | "MEDIUM" | "HIGH";
 export type LeadSource = "WEBSITE" | "REFERRAL" | "SOCIAL_MEDIA" | "OTHER";
@@ -60,7 +60,7 @@ export interface Lead {
   company: IdName | null;
 }
 
-// ---------- Deals, tasks, activities (Phase 3) ----------
+// ---------- Deals, tasks, activities ----------
 export type TaskStatus = "PENDING" | "COMPLETED" | "CANCELLED";
 export type ActivityType = "NOTE" | "CALL" | "EMAIL" | "MEETING";
 
@@ -199,7 +199,7 @@ export interface ContactDetail extends Contact {
   canEdit: boolean;
 }
 
-// ---------- Dashboard (Phase 4) ----------
+// ---------- Dashboard ----------
 export interface DashboardRep {
   userId: string | null; // null = the "Unassigned" row
   name: string;
