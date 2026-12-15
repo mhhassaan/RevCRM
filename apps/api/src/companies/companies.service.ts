@@ -18,7 +18,7 @@ export class CompaniesService {
       ...(q.includeArchived ? {} : { archivedAt: null }),
       ...(q.search?.trim() && { name: { contains: q.search.trim(), mode: 'insensitive' } }),
     };
-    const [rows, total] = await this.prisma.$transaction([
+    const [rows, total] = await Promise.all([
       this.prisma.company.findMany({
         where,
         orderBy: [{ [q.sortBy]: q.sortOrder }, { id: 'asc' }],

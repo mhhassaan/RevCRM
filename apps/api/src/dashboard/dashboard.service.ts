@@ -38,16 +38,17 @@ export class DashboardService {
     // Reps are always forced to themselves (a foreign ownerId is silently ignored);
     // an admin sees everything unless they pick one rep.
     const ownerId = isAdmin ? q.ownerId : user.id;
-    if (isAdmin && ownerId && !(await this.prisma.user.findUnique({ where: { id: ownerId } }))) {
-      throw new BadRequestException('User not found');
-    }
+    // The owner check runs concurrently with the summaries (it throws before anything is returned)
+    const ownerCheck = isAdmin && ownerId ? this.prisma.user.findUnique({ where: { id: ownerId } }) : true;
 
-    const [leads, deals, tasks, reps] = await Promise.all([
+    const [owner, leads, deals, tasks, reps] = await Promise.all([
+      ownerCheck,
       this.leadsSummary(ownerId, range),
       this.dealsSummary(ownerId, range),
       this.tasksSummary(ownerId, range, now),
       this.repsSummary(ownerId, range, now),
     ]);
+    if (!owner) throw new BadRequestException('User not found');
     return {
       range: { from: range.from, to: range.to },
       scope: !isAdmin ? 'personal' : ownerId ? 'owner' : 'all',

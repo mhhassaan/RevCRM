@@ -25,7 +25,7 @@ export class ContactsService {
         ],
       }),
     };
-    const [rows, total] = await this.prisma.$transaction([
+    const [rows, total] = await Promise.all([
       this.prisma.contact.findMany({
         where,
         include: { company: { select: { id: true, name: true } } },
