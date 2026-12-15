@@ -18,13 +18,14 @@ Built as an internship project: NestJS + Prisma + PostgreSQL API, Next.js web ap
 - **Leads:** create, edit, archive/restore, assign (admin); search, filter by status/source/priority/owner, sort, server-side pagination; detail page with deals, tasks and activity feed. Reps only see their own leads.
 - **Companies & contacts:** shared directory with search and pagination, links between leads, contacts and companies; reps edit only what they created.
 - **Deals:** linked to a lead, value in money, stage pipeline (New opportunity, In discussion, Proposal, Negotiation, Won, Lost) with a stage stepper, stage-change note, full stage history and `closedAt` handling.
-- **Kanban board:** the Deals page has a Table / Board toggle (`?view=board`). One column per stage with count and total value; drag a card to another column (mouse or keyboard) or use the card's "Move to..." select. Dropping on Won / Lost asks for confirmation with an optional note. Open columns show the 50 most recently updated deals, Won / Lost only deals closed in the last 90 days (20 cards).
+- **Kanban board:** the Deals page has a Table / Board toggle (`?view=board`). One column per stage with count and total value; drag a card to another column (mouse or keyboard, Shift+Left/Right) or use the card's "Move to" menu. Dropping on Won / Lost asks for confirmation with an optional note. Open columns show the 50 most recently updated deals, Won / Lost only deals closed in the last 90 days (20 cards).
 - **CSV export:** an "Export CSV" button on Leads, Deals (table view), Tasks, Contacts and Companies downloads exactly the rows the current filters show (max 5,000). **Import is not implemented** (export only).
 - **Tasks & activities:** tasks with due dates (Upcoming / Overdue / All tabs, complete/cancel/reopen), notes/calls/emails/meetings logged on leads and deals.
-- **Dashboard:** date-range filter (presets or custom), new leads, won value/count, win rate, lead status breakdown, open pipeline by stage, pending/overdue tasks, per-rep table; admin sees everything, a rep sees only their own numbers.
+- **Dashboard:** date-range filter (presets or custom), new leads, won value/count, win rate, lead status breakdown, open pipeline by stage, pending/overdue tasks, recent activity feed, per-rep table; admin sees everything, a rep sees only their own numbers.
+- **Interface:** collapsible sidebar (button or `[`), list and detail side by side for leads, deals, contacts and companies (J/K to move, Enter to open, `/` to search), and a Ctrl/Cmd+K command palette to find any record, create one or jump to a page. Filters and pagination live in the URL, so reloads and shared links keep them.
 - **AI assistant:** lead summary with suggested follow-ups, and an editable email draft (purpose/tone/instructions). Nothing is sent and no CRM record is changed by AI.
 - **Automation:** lead becomes *Qualified* -> follow-up task due in 2 days, created once per lead, atomically and safe against duplicate/concurrent requests.
-- **Quality:** Swagger docs, 116 unit + 109 end-to-end tests, consistent error format, seed data.
+- **Quality:** Swagger docs, 116 unit + 110 end-to-end tests, consistent error format, seed data.
 
 ## Tech stack
 
@@ -213,7 +214,7 @@ The seed contains 6 companies, 12 contacts, 30 leads in all statuses, 14 deals a
 
 ```bash
 npm test              # unit tests: 12 suites, 116 tests, no database needed
-npm run test:e2e      # end-to-end tests: 7 suites, 109 tests, need PostgreSQL (crm_test)
+npm run test:e2e      # end-to-end tests: 7 suites, 110 tests, need PostgreSQL (crm_test)
 ```
 
 **Safety guard:** the e2e global setup resets the database named in `apps/api/.env.test` (`prisma migrate reset`). It refuses to run unless that `DATABASE_URL` contains `crm_test`, so it can never wipe your dev database. Test workers also load `.env.test` instead of `.env`.

@@ -11,6 +11,7 @@ import { Alert, Badge, ConfirmDialog, Modal, Skeleton, useToast } from "@/compon
 import { api } from "@/lib/api";
 import { errText } from "@/lib/errors";
 import { initials } from "@/lib/format";
+import { useRememberRecent } from "@/lib/recent";
 import { useApi } from "@/lib/hooks";
 import type { ContactDetail } from "@/lib/types";
 
@@ -21,6 +22,7 @@ export default function ContactDetailPage() {
   const sp = useSearchParams();
   const listHref = `/contacts${sp.toString() ? `?${sp.toString()}` : ""}`;
   const contact = useApi<ContactDetail>(`/contacts/${id}`);
+  useRememberRecent(contact.data ? { kind: "contact", id, label: `${contact.data.firstName} ${contact.data.lastName}`, sub: contact.data.company?.name ?? undefined } : null);
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);

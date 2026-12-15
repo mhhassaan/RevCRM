@@ -13,6 +13,7 @@ import { api } from "@/lib/api";
 import { isClosedStage, isCloseOverdue } from "@/lib/board";
 import { errText } from "@/lib/errors";
 import { formatDate, formatMoney, formatRelative, STAGE_LABEL } from "@/lib/format";
+import { useRememberRecent } from "@/lib/recent";
 import { useApi } from "@/lib/hooks";
 import type { DealDetail } from "@/lib/types";
 import { faBoxArchive, faPen, faRotateLeft, faXmark } from "@fortawesome/free-solid-svg-icons";
@@ -26,6 +27,7 @@ export default function DealDetailPage() {
   const sp = useSearchParams();
   const listHref = `/deals${sp.toString() ? `?${sp.toString()}` : ""}`; // keep the list's filters, sort and page
   const deal = useApi<DealDetail>(`/deals/${id}`);
+  useRememberRecent(deal.data ? { kind: "deal", id, label: deal.data.title, sub: formatMoney(deal.data.value) } : null);
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);

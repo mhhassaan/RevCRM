@@ -5,9 +5,10 @@ import { Icon } from "./Icon";
 type Variant = "primary" | "secondary" | "danger" | "ghost";
 
 const styles: Record<Variant, string> = {
-  primary: "border border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700 hover:border-indigo-700",
-  secondary: "border border-slate-200 bg-white text-slate-900 hover:bg-slate-100",
-  danger: "border border-rose-200 bg-white text-rose-800 hover:bg-rose-50",
+  // Embossed look: see the btn-* utilities in app/globals.css
+  primary: "btn-primary",
+  secondary: "btn-secondary",
+  danger: "btn-danger",
   ghost: "border border-transparent bg-transparent text-slate-700 hover:bg-slate-100",
 };
 

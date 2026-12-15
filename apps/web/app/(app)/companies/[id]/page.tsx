@@ -11,6 +11,7 @@ import { api } from "@/lib/api";
 import { isClosedStage } from "@/lib/board";
 import { errText } from "@/lib/errors";
 import { formatMoney } from "@/lib/format";
+import { useRememberRecent } from "@/lib/recent";
 import { useApi } from "@/lib/hooks";
 import type { CompanyDetail } from "@/lib/types";
 import { faBuilding } from "@fortawesome/free-solid-svg-icons";
@@ -22,6 +23,7 @@ export default function CompanyDetailPage() {
   const sp = useSearchParams();
   const listHref = `/companies${sp.toString() ? `?${sp.toString()}` : ""}`;
   const company = useApi<CompanyDetail>(`/companies/${id}`);
+  useRememberRecent(company.data ? { kind: "company", id, label: company.data.name, sub: company.data.industry ?? undefined } : null);
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);

@@ -8,9 +8,9 @@ import { PageHeader } from "@/components/PageHeader";
 import { Alert, Button, buttonClass, Card, Dot, EmptyState, Popover, Segmented, Select, Input, Skeleton, Table, TBody, Td, Th, THead, useToast } from "@/components/ui";
 import { api } from "@/lib/api";
 import { errText } from "@/lib/errors";
-import { formatDay, formatMoney, plural, STAGE_COLOR, STAGE_LABEL, STATUS_COLOR, STATUS_LABEL } from "@/lib/format";
+import { ACTIVITY_LABEL, formatDay, formatMoney, formatRelative, plural, STAGE_COLOR, STAGE_LABEL, STATUS_COLOR, STATUS_LABEL } from "@/lib/format";
 import { notifyTasksChanged, useApi, useUrlState } from "@/lib/hooks";
-import type { DashboardSummary, LeadStatus, Paginated, Task, UserOption } from "@/lib/types";
+import type { DashboardSummary, LeadStatus, Paginated, RecentActivity, Task, UserOption } from "@/lib/types";
 
 // useSearchParams needs a Suspense boundary in the App Router
 export default function DashboardPage() {
@@ -66,7 +66,7 @@ function Dashboard() {
   const ownerId = isAdmin ? url.get("ownerId") : "";
 
   const summary = useApi<DashboardSummary>(rangeError ? null : "/dashboard/summary", { from: range.from, to: range.to, ownerId });
-  const due = useApi<Paginated<Task>>("/tasks", { view: "all", status: "PENDING", sortBy: "dueDate", sortOrder: "asc", pageSize: 9, assigneeId: ownerId });
+  const due = useApi<Paginated<Task>>("/tasks", { view: "all", status: "PENDING", sortBy: "dueDate", sortOrder: "asc", pageSize: 6, assigneeId: ownerId });
   const users = useApi<UserOption[]>(isAdmin ? "/users/options" : null);
 
   function pickPreset(value: Preset) {
@@ -135,11 +135,15 @@ function Dashboard() {
       {d && (
         <div aria-busy={summary.loading} className="space-y-3">
           <Kpis d={d} range={range} />
-          <div className="grid items-start gap-3 lg:grid-cols-3">
+          {/* Rows of equal-height panels (*:h-full), so no panel leaves a hole beside a shorter one */}
+          <div className="grid gap-3 *:h-full lg:grid-cols-3">
             <PipelineByStage d={d} />
             <LeadsByStatus d={d} />
             <TasksDue tasks={due.data?.data ?? []} total={d.tasks.pending} overdue={d.tasks.overdue} loading={due.loading && !due.data} onComplete={(t) => setTaskStatus(t, "COMPLETED", "Task completed")} />
-            {isAdmin && <RepTable d={d} />}
+          </div>
+          <div className="grid gap-3 *:h-full lg:grid-cols-3">
+            {isAdmin && <div className="lg:col-span-2"><RepTable d={d} /></div>}
+            <div className={isAdmin ? "" : "lg:col-span-3"}><RecentActivityPanel compact={isAdmin} /></div>
           </div>
         </div>
       )}
@@ -268,7 +272,7 @@ function TasksDue({ tasks, total, overdue, loading, onComplete }: { tasks: Task[
     <Card
       title="Tasks due"
       flush
-      actions={<span>{overdue > 0 && `${overdue} overdue, `}{total} pending</span>}
+      actions={<><span>{overdue > 0 && `${overdue} overdue, `}{total} pending</span><Link href="/tasks" className={textLink}>All tasks</Link></>}
     >
       {loading ? (
         <div className="space-y-3 p-3.5" role="status" aria-label="Loading tasks">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-3" />)}</div>
@@ -294,11 +298,47 @@ function TasksDue({ tasks, total, overdue, loading, onComplete }: { tasks: Task[
   );
 }
 
+// ---------- recent activity (GET /activities/recent, scoped like the records) ----------
+function RecentActivityPanel({ compact = false }: { compact?: boolean }) {
+  const feed = useApi<RecentActivity[]>("/activities/recent", { limit: compact ? 4 : 6 });
+  const rows = feed.data ?? [];
+  return (
+    <Card title="Recent activity" flush className="h-full">
+      {feed.loading && !feed.data ? (
+        <div className="space-y-3 p-3.5" role="status" aria-label="Loading activity">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-3" />)}</div>
+      ) : feed.error ? (
+        <div className="p-3.5"><Alert>{feed.error}</Alert></div>
+      ) : rows.length === 0 ? (
+        <EmptyState title="No activity yet" hint="Notes, calls, emails and meetings you log show up here." />
+      ) : (
+        <ul>
+          {rows.map((a) => {
+            const rec = a.deal ? { href: `/deals/${a.deal.id}`, name: a.deal.title } : a.lead ? { href: `/leads/${a.lead.id}`, name: a.lead.name + (a.lead.companyName ? `, ${a.lead.companyName}` : "") } : null;
+            return (
+              <li key={a.id} className={`grid items-baseline gap-x-3 border-b border-slate-100 px-3.5 py-2 last:border-b-0 ${compact ? "grid-cols-[56px_1fr]" : "grid-cols-[64px_1fr_auto]"}`}>
+                <span className="text-xs text-slate-500">{ACTIVITY_LABEL[a.type]}</span>
+                <div className="min-w-0">
+                  <p className="truncate text-slate-800" title={a.body}>{a.body}</p>
+                  <p className="truncate text-xs text-slate-500">
+                    {rec && <Link href={rec.href} className="hover:underline">{rec.name}</Link>}
+                    {compact && <span>{rec ? ", " : ""}{formatRelative(a.createdAt)}</span>}
+                  </p>
+                </div>
+                {!compact && <span className="whitespace-nowrap text-xs text-slate-500">{a.author?.name ? `${a.author.name.split(" ")[0]}, ` : ""}{formatRelative(a.createdAt)}</span>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
 // ---------- per-rep table (admin) ----------
 function RepTable({ d }: { d: DashboardSummary }) {
   const num = "text-right";
   return (
-    <Card title="Summary by rep" flush className="lg:col-span-2" actions={<span>Won value is for the selected range</span>}>
+    <Card title="Summary by rep" flush className="h-full" actions={<span>Won value is for the selected range</span>}>
       {d.reps.length === 0 ? (
         <EmptyState title="No sales reps yet" />
       ) : (

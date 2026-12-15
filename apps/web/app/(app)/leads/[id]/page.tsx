@@ -13,6 +13,7 @@ import { Alert, Badge, Button, ConfirmDialog, Dot, Icon, Menu, Modal, Skeleton, 
 import { api } from "@/lib/api";
 import { errText } from "@/lib/errors";
 import { formatMoney, formatRelative, initials, SOURCE_LABEL, STATUS_COLOR, STATUS_LABEL } from "@/lib/format";
+import { useRememberRecent } from "@/lib/recent";
 import { notifyTasksChanged, useApi } from "@/lib/hooks";
 import { notifyLeadsChanged } from "@/lib/leads";
 import type { LeadDetail, LeadStatus } from "@/lib/types";
@@ -34,6 +35,7 @@ function LeadDetailView({ id }: { id: string }) {
   const toast = useToast();
   const sp = useSearchParams();
   const lead = useApi<LeadDetail>(`/leads/${id}`);
+  useRememberRecent(lead.data ? { kind: "lead", id, label: lead.data.name, sub: lead.data.company?.name ?? lead.data.companyName ?? undefined } : null);
   const [tab, setTab] = useState<Tab>("activity");
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);

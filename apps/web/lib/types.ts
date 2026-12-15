@@ -72,6 +72,12 @@ export interface ActivityItem {
   author: IdName;
 }
 
+/** GET /activities/recent: an activity with the record it belongs to. */
+export interface RecentActivity extends ActivityItem {
+  lead: { id: string; name: string; companyName: string | null } | null;
+  deal: { id: string; title: string } | null;
+}
+
 /** Task as embedded in lead / deal / contact detail responses. */
 export interface TaskLite {
   id: string;
