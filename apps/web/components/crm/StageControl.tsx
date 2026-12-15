@@ -1,25 +1,28 @@
 "use client";
 import { useState } from "react";
-import { Alert, Card, ConfirmDialog, Icon, Textarea } from "@/components/ui";
+import { Alert, ConfirmDialog, Dot, Icon, Menu, Textarea, useToast } from "@/components/ui";
 import { api } from "@/lib/api";
+import { isClosedStage } from "@/lib/board";
 import { errText } from "@/lib/errors";
-import { STAGE_LABEL } from "@/lib/format";
+import { STAGE_COLOR, STAGE_LABEL } from "@/lib/format";
 import type { DealStage } from "@/lib/types";
-import { faArrowRight, faCheck, faCircle, faFlag, faTrophy, faXmark } from "@fortawesome/free-solid-svg-icons";
+import { faChevronDown } from "@fortawesome/free-solid-svg-icons";
 
 const STAGES = Object.keys(STAGE_LABEL) as DealStage[];
 
 interface Props {
   dealId: string;
+  title?: string;
   stage: DealStage;
   onChanged: () => void;
 }
 
 /**
- * Stepper New opportunity -> ... -> Won / Lost. Clicking a step asks for confirmation
- * (with an optional note that becomes an activity), then calls PATCH /deals/:id/stage.
+ * Stage dropdown: pick a stage to move the deal (PATCH /deals/:id/stage, which writes the history row).
+ * Won and Lost ask for confirmation first, with an optional note that becomes an activity.
  */
-export function StageControl({ dealId, stage, onChanged }: Props) {
+export function StageControl({ dealId, title, stage, onChanged }: Props) {
+  const toast = useToast();
   const [target, setTarget] = useState<DealStage | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -30,61 +33,58 @@ export function StageControl({ dealId, stage, onChanged }: Props) {
     setNote("");
   }
 
-  async function confirm() {
-    if (!target) return;
+  async function move(to: DealStage, noteText?: string) {
     setBusy(true);
     setError(null);
     try {
-      await api(`/deals/${dealId}/stage`, { method: "PATCH", body: { stage: target, note: note.trim() || undefined } });
-      close();
+      await api(`/deals/${dealId}/stage`, { method: "PATCH", body: { stage: to, note: noteText?.trim() || undefined } });
+      toast(`Moved to ${STAGE_LABEL[to]}`);
       onChanged();
     } catch (e) {
       setError(errText(e));
-      close();
     } finally {
       setBusy(false);
+      close();
     }
   }
 
-  // Stages before the current one are "completed" (check mark); Won / Lost always show their own icon
-  const completed = new Set<DealStage>(STAGES.slice(0, Math.max(STAGES.indexOf(stage), 0)).filter((s) => s !== "WON" && s !== "LOST"));
-
   return (
-    <Card title="Stage" icon={faFlag}>
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Change stage">
-        {STAGES.map((s) => {
-          const current = s === stage;
-          const tone = s === "WON" ? "bg-green-600 text-white" : s === "LOST" ? "bg-red-600 text-white" : "bg-indigo-600 text-white";
-          return (
-            <button
-              key={s}
-              type="button"
-              disabled={current}
-              aria-current={current ? "step" : undefined}
-              onClick={() => setTarget(s)}
-              className={`inline-flex items-center rounded-md border px-3 py-1.5 text-sm font-medium transition-colors ${
-                current ? `${tone} border-transparent` : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-              }`}
-            >
-              <Icon icon={s === "WON" ? faTrophy : s === "LOST" ? faXmark : completed.has(s) ? faCheck : faCircle} className={`mr-1.5 text-xs ${current || completed.has(s) ? "" : "text-slate-300"}`} />
-              {STAGE_LABEL[s]}
-            </button>
-          );
-        })}
-      </div>
-      {error && <div className="mt-3"><Alert>{error}</Alert></div>}
+    <div className="min-w-0">
+      <Menu
+        trigger={
+          <button
+            type="button"
+            disabled={busy}
+            aria-label={`Stage: ${STAGE_LABEL[stage]}. Change`}
+            className="press inline-flex h-7 items-center gap-[7px] rounded-md border border-slate-200 bg-white px-[9px] font-medium text-slate-900 hover:bg-slate-50 disabled:opacity-60"
+          >
+            <Dot color={STAGE_COLOR[stage]} />
+            {STAGE_LABEL[stage]}
+            <Icon icon={faChevronDown} className="text-[10px] text-slate-500" />
+          </button>
+        }
+        items={STAGES.map((s) => ({
+          label: <span className="flex items-center gap-2"><Dot color={STAGE_COLOR[s]} />{STAGE_LABEL[s]}</span>,
+          checked: s === stage,
+          onSelect: () => {
+            if (s === stage) return;
+            if (isClosedStage(s)) setTarget(s);
+            else void move(s);
+          },
+        }))}
+      />
+      {error && <div className="mt-2"><Alert>{error}</Alert></div>}
       <ConfirmDialog
         open={!!target}
-        title="Change stage"
-        message={`Move this deal from ${STAGE_LABEL[stage]} to ${target ? STAGE_LABEL[target] : ""}?`}
-        confirmLabel="Change stage"
-        confirmIcon={faArrowRight}
+        title={target ? `Mark deal as ${STAGE_LABEL[target].toLowerCase()}?` : "Change stage"}
+        message={`${title ? `"${title}" will move` : "This deal will move"} from ${STAGE_LABEL[stage]} to ${target ? STAGE_LABEL[target] : ""}.`}
+        confirmLabel={target ? `Mark as ${STAGE_LABEL[target].toLowerCase()}` : "Change stage"}
         danger={target === "LOST"}
         busy={busy}
-        onConfirm={confirm}
+        onConfirm={() => target && move(target, note)}
         onCancel={close}
         extra={<Textarea label="Note (optional)" value={note} maxLength={5000} onChange={(e) => setNote(e.target.value)} />}
       />
-    </Card>
+    </div>
   );
 }

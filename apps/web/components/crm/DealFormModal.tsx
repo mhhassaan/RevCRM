@@ -7,7 +7,6 @@ import { errText } from "@/lib/errors";
 import { STAGE_LABEL, toOptions } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { Company, Contact, Deal, Lead, Paginated, UserOption } from "@/lib/types";
-import { faFloppyDisk, faXmark } from "@fortawesome/free-solid-svg-icons";
 
 interface Props {
   open: boolean;
@@ -80,44 +79,44 @@ function DealForm({ deal, defaultLeadId, onClose, onSaved }: Omit<Props, "open">
     }
   }
 
-  const none = { value: "", label: "- None -" };
+  const none = { value: "", label: "None" };
   return (
-    <form onSubmit={submit} className="space-y-4">
-      <Input label="Title *" required value={form.title} onChange={set("title")} />
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Input label="Value (USD) *" type="number" min="0" step="0.01" required value={form.value} onChange={set("value")} />
-        <Input label="Expected close" type="date" value={form.expectedCloseDate} onChange={set("expectedCloseDate")} />
+    <form onSubmit={submit} className="space-y-3">
+      <Input label="Title" required value={form.title} onChange={set("title")} />
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Input label="Value (USD)" type="number" min="0" step="0.01" required value={form.value} onChange={set("value")} />
+        <Input label="Expected close date" type="date" value={form.expectedCloseDate} onChange={set("expectedCloseDate")} />
         {!editing && <Select label="Stage" value={form.stage} onChange={set("stage")} options={toOptions(STAGE_LABEL)} />}
       </div>
       {!editing && (
         <Select
-          label="Lead *"
+          label="Linked lead"
           required
           value={form.leadId}
           onChange={set("leadId")}
           disabled={!!defaultLeadId}
           options={[
-            { value: "", label: "Select a lead..." },
+            { value: "", label: "Choose a lead" },
             ...(leads.data?.data ?? []).map((l) => ({ value: l.id, label: l.name })),
             // keep the locked lead visible even before the list has loaded
             ...(defaultLeadId && !leads.data?.data.some((l) => l.id === defaultLeadId) ? [{ value: defaultLeadId, label: "This lead" }] : []),
           ]}
         />
       )}
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2">
         <Select label="Company" value={form.companyId} onChange={set("companyId")}
-          options={[{ ...none, label: editing ? "- None -" : "- Same as lead -" }, ...(companies.data?.data ?? []).map((c) => ({ value: c.id, label: c.name }))]} />
+          options={[{ ...none, label: editing ? "None" : "Same as lead" }, ...(companies.data?.data ?? []).map((c) => ({ value: c.id, label: c.name }))]} />
         <Select label="Contact" value={form.contactId} onChange={set("contactId")}
-          options={[{ ...none, label: editing ? "- None -" : "- Same as lead -" }, ...(contacts.data?.data ?? []).map((c) => ({ value: c.id, label: `${c.firstName} ${c.lastName}` }))]} />
+          options={[{ ...none, label: editing ? "None" : "Same as lead" }, ...(contacts.data?.data ?? []).map((c) => ({ value: c.id, label: `${c.firstName} ${c.lastName}` }))]} />
       </div>
       {isAdmin && (
         <Select label="Owner" value={form.ownerId} onChange={set("ownerId")}
-          options={[{ value: "", label: editing ? "- Keep current -" : "- Lead's owner -" }, ...(users.data ?? []).map((u) => ({ value: u.id, label: u.name }))]} />
+          options={[{ value: "", label: editing ? "Keep current" : "Lead's owner" }, ...(users.data ?? []).map((u) => ({ value: u.id, label: u.name }))]} />
       )}
       {error && <Alert>{error}</Alert>}
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="secondary" onClick={onClose} icon={faXmark}>Cancel</Button>
-        <Button type="submit" disabled={saving} icon={faFloppyDisk}>{saving ? "Saving..." : editing ? "Save changes" : "Create deal"}</Button>
+        <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+        <Button type="submit" disabled={saving}>{saving ? "Saving..." : editing ? "Save changes" : "Create deal"}</Button>
       </div>
     </form>
   );

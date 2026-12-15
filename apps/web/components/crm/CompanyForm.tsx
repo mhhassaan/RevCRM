@@ -4,7 +4,6 @@ import { api } from "@/lib/api";
 import { errText } from "@/lib/errors";
 import type { Company } from "@/lib/types";
 import { Alert, Button, Input } from "@/components/ui";
-import { faFloppyDisk, faXmark } from "@fortawesome/free-solid-svg-icons";
 
 export function CompanyForm({ company, onSaved, onCancel }: { company?: Company; onSaved: (c: Company) => void; onCancel: () => void }) {
   const [form, setForm] = useState({ name: company?.name ?? "", website: company?.website ?? "", industry: company?.industry ?? "" });
@@ -29,14 +28,14 @@ export function CompanyForm({ company, onSaved, onCancel }: { company?: Company;
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4">
-      <Input label="Name *" required value={form.name} onChange={set("name")} />
-      <Input label="Website (include https://)" placeholder="https://example.com" value={form.website} onChange={set("website")} />
+    <form onSubmit={submit} className="space-y-3">
+      <Input label="Name" required value={form.name} onChange={set("name")} />
+      <Input label="Website" hint="Include https://" placeholder="https://example.com" value={form.website} onChange={set("website")} />
       <Input label="Industry" value={form.industry} onChange={set("industry")} />
       {error && <Alert>{error}</Alert>}
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="secondary" onClick={onCancel} icon={faXmark}>Cancel</Button>
-        <Button type="submit" disabled={saving} icon={faFloppyDisk}>{saving ? "Saving..." : company ? "Save changes" : "Create company"}</Button>
+        <Button type="button" variant="secondary" onClick={onCancel}>Cancel</Button>
+        <Button type="submit" disabled={saving}>{saving ? "Saving..." : company ? "Save changes" : "Create company"}</Button>
       </div>
     </form>
   );

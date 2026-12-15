@@ -1,45 +1,57 @@
 "use client";
-import { PageHeader } from "@/components/PageHeader";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { CompanyForm } from "@/components/crm/CompanyForm";
-import { InfoRow } from "@/components/crm/DetailBits";
-import { RelatedContacts, RelatedDeals, RelatedLeads } from "@/components/crm/related";
-import { Alert, Badge, Button, Card, ConfirmDialog, Loading, Modal, Icon } from "@/components/ui";
+import { ContactRows, DealRows, Fact, LeadRows, linkCls, Section } from "@/components/crm/DetailParts";
+import { RecordActions } from "@/components/crm/RecordActions";
+import { notifyRecordsChanged } from "@/components/crm/recordsEvents";
+import { Alert, Badge, ConfirmDialog, Icon, Modal, Skeleton, useToast } from "@/components/ui";
 import { api } from "@/lib/api";
+import { isClosedStage } from "@/lib/board";
 import { errText } from "@/lib/errors";
-import { formatDate } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { CompanyDetail } from "@/lib/types";
-import { faArrowLeft, faBoxArchive, faCalendarDay, faCircleInfo, faGlobe, faIndustry, faPen, faRotateLeft, faUserTie } from "@fortawesome/free-solid-svg-icons";
+import { faBuilding } from "@fortawesome/free-solid-svg-icons";
 
 export default function CompanyDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
+  const toast = useToast();
+  const sp = useSearchParams();
+  const listHref = `/companies${sp.toString() ? `?${sp.toString()}` : ""}`;
   const company = useApi<CompanyDetail>(`/companies/${id}`);
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  if (company.loading && !company.data) return <Loading />;
+  const changed = () => { company.reload(); notifyRecordsChanged(); };
+
+  if (company.loading && !company.data) {
+    return <div className="space-y-3 p-5" role="status" aria-label="Loading company"><Skeleton className="h-3 w-32" /><Skeleton className="h-8 w-1/2" /><Skeleton className="h-16 w-full" /></div>;
+  }
   if (company.error || !company.data) {
     return (
-      <div className="space-y-3 p-5 pb-16">
+      <div className="space-y-3 p-5">
         <Alert>{company.status === 404 ? "This company does not exist." : company.error}</Alert>
-        <Link href="/companies" className="text-sm text-indigo-600 hover:underline">Back to companies</Link>
+        <Link href={listHref} className={linkCls}>Companies</Link>
       </div>
     );
   }
   const c = company.data;
   const archived = !!c.archivedAt;
+  const pipeline = c.deals.filter((d) => !isClosedStage(d.stage)).reduce((n, d) => n + d.value, 0);
 
-  async function toggleArchive() {
+  async function setArchived(next: boolean) {
     setBusy(true);
     setActionError(null);
     try {
-      await api(`/companies/${id}/${archived ? "restore" : "archive"}`, { method: "POST" });
-      company.reload();
+      await api(`/companies/${id}/${next ? "archive" : "restore"}`, { method: "POST" });
+      toast(next ? "Company archived" : "Company restored");
+      changed();
+      if (next && !sp.get("archived")) router.push(listHref);
     } catch (e) {
       setActionError(errText(e));
     } finally {
@@ -49,43 +61,40 @@ export default function CompanyDetailPage() {
   }
 
   return (
-    <div className="space-y-6 p-5 pb-16">
-      <PageHeader title="Companies" />
-      <Link href="/companies" className="inline-flex items-center gap-1.5 text-sm text-indigo-600 hover:underline"><Icon icon={faArrowLeft} className="text-xs" />All companies</Link>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-900">{c.name}</h1>
-          {archived && <div className="mt-2"><Badge tone="yellow">Archived</Badge></div>}
+    <div className="mx-auto max-w-4xl px-5 pb-16 pt-4">
+      <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-slate-500">
+        <Link href={listHref} className="hover:text-slate-900 hover:underline">Companies</Link>
+        <span aria-hidden>/</span>
+        <span className="truncate text-slate-900">{c.name}</span>
+      </nav>
+
+      <div className="mt-3 flex items-start gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-[10px] bg-slate-100 text-slate-600" aria-hidden><Icon icon={faBuilding} /></span>
+        <div className="min-w-0 flex-1">
+          <h1 className="break-words text-xl font-semibold leading-tight text-slate-900">{c.name}{archived && <> <Badge tone="yellow">Archived</Badge></>}</h1>
+          <p className="mt-0.5 text-slate-500">{c.industry || "No industry set"}</p>
         </div>
-        {c.canEdit ? (
-          <div className="flex gap-2">
-            <Button variant="secondary" onClick={() => setEditing(true)} icon={faPen}>Edit</Button>
-            {archived ? <Button disabled={busy} onClick={toggleArchive} icon={faRotateLeft}>Restore</Button> : <Button variant="danger" onClick={() => setConfirming(true)} icon={faBoxArchive}>Archive</Button>}
-          </div>
-        ) : (
-          <p className="text-xs text-slate-500">Only {c.createdBy.name} or an admin can edit this company.</p>
-        )}
+        <RecordActions noun="company" canEdit={c.canEdit} creatorName={c.createdBy.name} archived={archived} busy={busy} onEdit={() => setEditing(true)} onArchive={() => setConfirming(true)} onRestore={() => setArchived(false)} />
       </div>
-      {actionError && <Alert>{actionError}</Alert>}
+      {actionError && <div className="mt-3"><Alert>{actionError}</Alert></div>}
 
-      <Card title="Details" icon={faCircleInfo}>
-        <dl className="divide-y divide-slate-100">
-          <InfoRow label="Website" icon={faGlobe}>{c.website && <a className="text-indigo-600 hover:underline" href={c.website} target="_blank" rel="noreferrer">{c.website}</a>}</InfoRow>
-          <InfoRow label="Industry" icon={faIndustry}>{c.industry}</InfoRow>
-          <InfoRow label="Created by" icon={faUserTie}>{c.createdBy.name}</InfoRow>
-          <InfoRow label="Created" icon={faCalendarDay}>{formatDate(c.createdAt)}</InfoRow>
-        </dl>
-      </Card>
-      <div className="grid gap-6 lg:grid-cols-3">
-        <RelatedContacts contacts={c.contacts} />
-        <RelatedLeads leads={c.leads} />
-        <RelatedDeals deals={c.deals} />
+      <div className="mt-4 grid grid-cols-2 gap-3 border-y border-slate-200 py-3 sm:grid-cols-4">
+        <Fact label="Website">{c.website && <a className={linkCls} href={c.website} target="_blank" rel="noreferrer">{c.website.replace(/^https?:\/\//, "")}</a>}</Fact>
+        <Fact label="Industry">{c.industry}</Fact>
+        <Fact label="Contacts">{String(c.contacts.length)}</Fact>
+        <Fact label="Open pipeline">{formatMoney(pipeline)}</Fact>
       </div>
 
-      <Modal open={editing} title="Edit company" onClose={() => setEditing(false)}>
-        <CompanyForm company={c} onCancel={() => setEditing(false)} onSaved={() => { setEditing(false); company.reload(); }} />
+      <Section title="Contacts" count={c.contacts.length} empty="No contacts at this company yet."><ContactRows contacts={c.contacts} /></Section>
+      <Section title="Leads" count={c.leads.length} empty="No leads you can see."><LeadRows leads={c.leads} /></Section>
+      <Section title="Deals" count={c.deals.length} empty="No deals yet."><DealRows deals={c.deals} /></Section>
+
+      <p className="mt-6 text-xs text-slate-400">Created by {c.createdBy.name}</p>
+
+      <Modal open={editing} title="Edit company" widthClass="max-w-md" onClose={() => setEditing(false)}>
+        <CompanyForm company={c} onCancel={() => setEditing(false)} onSaved={() => { setEditing(false); toast("Company saved"); changed(); }} />
       </Modal>
-      <ConfirmDialog open={confirming} title="Archive company" message={`Archive "${c.name}"? It will be hidden from the directory but can be restored.`} confirmLabel="Archive" confirmIcon={faBoxArchive} busy={busy} onConfirm={toggleArchive} onCancel={() => setConfirming(false)} />
+      <ConfirmDialog open={confirming} title="Archive this company?" message={`${c.name} will be hidden from the directory. You can restore it later.`} confirmLabel="Archive" busy={busy} onConfirm={() => setArchived(true)} onCancel={() => setConfirming(false)} />
     </div>
   );
 }
