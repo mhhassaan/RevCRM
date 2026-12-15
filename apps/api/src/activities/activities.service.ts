@@ -36,7 +36,7 @@ export class ActivitiesService {
   async list(q: ListActivitiesDto, user: AuthUser) {
     await this.assertParentAccessible(q.leadId, q.dealId, user);
     const where = q.leadId ? { leadId: q.leadId } : { dealId: q.dealId };
-    const [rows, total] = await this.prisma.$transaction([
+    const [rows, total] = await Promise.all([
       this.prisma.activity.findMany({ where, include, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], ...pageArgs(q) }),
       this.prisma.activity.count({ where }),
     ]);
