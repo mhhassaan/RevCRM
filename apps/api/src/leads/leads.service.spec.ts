@@ -18,7 +18,7 @@ describe('LeadsService business rules', () => {
       // Run the transaction callback against the same mock
       $transaction: jest.fn((fn: any) => fn(prisma)),
     };
-    service = new LeadsService(prisma);
+    service = new LeadsService(prisma, { onLeadStatusChanged: jest.fn() } as any);
   });
 
   it('forces the owner to the rep when a rep creates a lead without ownerId', async () => {
