@@ -5,6 +5,7 @@ import { ContactForm } from "@/components/crm/ContactForm";
 import { Alert, Button, EmptyState, Input, Loading, Modal, Pagination, Table, TBody, Td, Th, THead } from "@/components/ui";
 import { useApi, useUrlState } from "@/lib/hooks";
 import type { Contact, Paginated } from "@/lib/types";
+import { faAddressBook, faPlus } from "@fortawesome/free-solid-svg-icons";
 
 export default function ContactsPage() {
   return (
@@ -37,7 +38,7 @@ function ContactsList() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold text-slate-900">Contacts</h1>
-        <Button onClick={() => setShowCreate(true)}>New contact</Button>
+        <Button onClick={() => setShowCreate(true)} icon={faPlus}>New contact</Button>
       </div>
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-64"><Input placeholder="Search name or email" value={searchText} onChange={(e) => setSearchText(e.target.value)} /></div>
@@ -51,9 +52,10 @@ function ContactsList() {
       {contacts.loading && !contacts.data && <Loading />}
       {contacts.data && rows.length === 0 && (
         <EmptyState
+          icon={faAddressBook}
           title={url.get("search") ? "No contacts match your search" : "No contacts yet"}
           hint={url.get("search") ? "Try a different name or email." : "Add the first contact to the shared directory."}
-          action={!url.get("search") && <Button onClick={() => setShowCreate(true)}>New contact</Button>}
+          action={!url.get("search") && <Button onClick={() => setShowCreate(true)} icon={faPlus}>New contact</Button>}
         />
       )}
       {rows.length > 0 && (

@@ -6,6 +6,7 @@ import { errText } from "@/lib/errors";
 import { formatDate, isTaskOverdue } from "@/lib/format";
 import type { Task, TaskLite } from "@/lib/types";
 import { TaskFormModal, type TaskLink } from "./TaskFormModal";
+import { faBan, faCheck, faCircleCheck, faClock, faListCheck, faPlus, faRobot } from "@fortawesome/free-solid-svg-icons";
 
 interface Props {
   tasks: TaskLite[];
@@ -35,9 +36,9 @@ export function TasksCard({ tasks, link, onChanged }: Props) {
   }
 
   return (
-    <Card title={`Tasks (${tasks.length})`}>
+    <Card title={`Tasks (${tasks.length})`} icon={faListCheck}>
       <div className="mb-3 flex justify-end">
-        <Button size="sm" variant="secondary" onClick={() => setAdding(true)}>Add task</Button>
+        <Button size="sm" variant="secondary" onClick={() => setAdding(true)} icon={faPlus}>Add task</Button>
       </div>
       {error && <div className="mb-3"><Alert>{error}</Alert></div>}
       {tasks.length === 0 ? <p className="text-sm text-slate-500">No tasks yet.</p> : (
@@ -48,17 +49,17 @@ export function TasksCard({ tasks, link, onChanged }: Props) {
               <li key={t.id} className="flex items-center justify-between gap-3 py-2 text-sm">
                 <span className="flex items-center gap-2">
                   <span className={t.status === "PENDING" ? "text-slate-900" : "text-slate-400 line-through"}>{t.title}</span>
-                  {t.source === "AUTOMATION" && <Badge tone="purple">Automation</Badge>}
+                  {t.source === "AUTOMATION" && <Badge tone="purple" icon={faRobot}>Automation</Badge>}
                 </span>
                 <span className="flex shrink-0 items-center gap-3">
                   <span className={overdue ? "font-medium text-red-600" : "text-slate-500"}>
                     {t.assignee.name} - due {formatDate(t.dueDate)}
                   </span>
-                  {overdue && <Badge tone="red">Overdue</Badge>}
+                  {overdue && <Badge tone="red" icon={faClock}>Overdue</Badge>}
                   {t.status === "PENDING" ? (
-                    <Button size="sm" variant="secondary" disabled={busyId === t.id} onClick={() => complete(t.id)}>Complete</Button>
+                    <Button size="sm" variant="secondary" disabled={busyId === t.id} onClick={() => complete(t.id)} icon={faCheck}>Complete</Button>
                   ) : (
-                    <Badge tone={t.status === "COMPLETED" ? "green" : "gray"}>{t.status === "COMPLETED" ? "Done" : "Cancelled"}</Badge>
+                    <Badge tone={t.status === "COMPLETED" ? "green" : "gray"} icon={t.status === "COMPLETED" ? faCircleCheck : faBan}>{t.status === "COMPLETED" ? "Done" : "Cancelled"}</Badge>
                   )}
                 </span>
               </li>

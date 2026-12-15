@@ -4,6 +4,7 @@ import { api, ApiError } from "@/lib/api";
 import type { Paginated, User } from "@/lib/types";
 import { useCurrentUser } from "@/components/AppShell";
 import { Badge, Button, Input, Modal, Pagination, Table, TBody, Td, Th, THead } from "@/components/ui";
+import { faCircleCheck, faCircleMinus, faUser, faUserCheck, faUserPlus, faUserShield, faUserSlash, faXmark } from "@fortawesome/free-solid-svg-icons";
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.messages.join(" ") : "Something went wrong");
 
@@ -45,7 +46,7 @@ export default function UsersPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold text-slate-900">Users</h1>
-        <Button onClick={() => setShowCreate(true)}>New user</Button>
+        <Button onClick={() => setShowCreate(true)} icon={faUserPlus}>New user</Button>
       </div>
       <div className="max-w-xs">
         <Input placeholder="Search name or email" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
@@ -61,12 +62,13 @@ export default function UsersPage() {
             <tr key={u.id}>
               <Td className="font-medium text-slate-900">{u.name}</Td>
               <Td>{u.email}</Td>
-              <Td><Badge tone={u.role === "ADMIN" ? "purple" : "blue"}>{u.role === "ADMIN" ? "Admin" : "Sales rep"}</Badge></Td>
-              <Td><Badge tone={u.isActive ? "green" : "gray"}>{u.isActive ? "Active" : "Inactive"}</Badge></Td>
+              <Td><Badge tone={u.role === "ADMIN" ? "purple" : "blue"} icon={u.role === "ADMIN" ? faUserShield : faUser}>{u.role === "ADMIN" ? "Admin" : "Sales rep"}</Badge></Td>
+              <Td><Badge tone={u.isActive ? "green" : "gray"} icon={u.isActive ? faCircleCheck : faCircleMinus}>{u.isActive ? "Active" : "Inactive"}</Badge></Td>
               <Td className="text-right">
                 <Button
                   size="sm"
                   variant={u.isActive ? "danger" : "secondary"}
+                  icon={u.isActive ? faUserSlash : faUserCheck}
                   disabled={u.id === me.id} // API also blocks self-deactivation
                   onClick={() => toggle(u)}
                 >
@@ -116,8 +118,8 @@ function CreateUserModal({ open, onClose, onCreated }: { open: boolean; onClose:
         <Input label="Password (min 8 characters)" type="password" required minLength={8} autoComplete="new-password" value={form.password} onChange={set("password")} />
         {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         <div className="flex justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button type="submit" disabled={saving}>{saving ? "Creating..." : "Create user"}</Button>
+          <Button type="button" variant="secondary" onClick={onClose} icon={faXmark}>Cancel</Button>
+          <Button type="submit" disabled={saving} icon={faUserPlus}>{saving ? "Creating..." : "Create user"}</Button>
         </div>
       </form>
     </Modal>

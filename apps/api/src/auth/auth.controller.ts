@@ -1,11 +1,13 @@
 import { Body, Controller, Get, HttpCode, Post, Res } from '@nestjs/common';
-import { ApiBearerAuth, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOkResponse, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Response } from 'express';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { AUTH_COOKIE } from './jwt.strategy';
 import { Public } from '../common/decorators/public.decorator';
 import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
+import { ApiErrors } from '../common/dto/error-response.dto';
+import { LoginThrottle } from '../common/throttle.config';
 
 const cookieOptions = {
   httpOnly: true,
@@ -16,14 +18,18 @@ const cookieOptions = {
 const EIGHT_HOURS_MS = 8 * 60 * 60 * 1000; // keep in sync with JWT_EXPIRES_IN default
 
 @ApiTags('auth')
+@ApiErrors(400)
 @Controller('auth')
 export class AuthController {
   constructor(private auth: AuthService) {}
 
   @Public()
+  @LoginThrottle()
   @Post('login')
+  @ApiOkResponse()
   @HttpCode(200)
-  @ApiOperation({ summary: 'Log in; sets the httpOnly access_token cookie' })
+  @ApiOperation({ summary: 'Log in; sets the httpOnly access_token cookie and returns the user' })
+  @ApiErrors(401, 429)
   async login(@Body() dto: LoginDto, @Res({ passthrough: true }) res: Response) {
     const { token, user } = await this.auth.login(dto.email, dto.password);
     res.cookie(AUTH_COOKIE, token, { ...cookieOptions, maxAge: EIGHT_HOURS_MS });
@@ -39,6 +45,7 @@ export class AuthController {
   }
 
   @Get('me')
+  @ApiOkResponse()
   @ApiCookieAuth('access_token') @ApiBearerAuth()
   @ApiOperation({ summary: 'Current signed-in user' })
   me(@CurrentUser() user: AuthUser) {

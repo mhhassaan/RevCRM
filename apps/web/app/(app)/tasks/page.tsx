@@ -9,6 +9,7 @@ import { errText } from "@/lib/errors";
 import { formatDateTime, TASK_STATUS_LABEL, TASK_STATUS_TONE, toOptions } from "@/lib/format";
 import { useApi, useUrlState } from "@/lib/hooks";
 import type { Paginated, Task, TaskStatus, UserOption } from "@/lib/types";
+import { faCheck, faClock, faListCheck, faPen, faPlus, faRobot, faRotateLeft, faXmark } from "@fortawesome/free-solid-svg-icons";
 
 // useSearchParams needs a Suspense boundary in the App Router
 export default function TasksPage() {
@@ -77,7 +78,7 @@ function TasksList() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold text-slate-900">Tasks</h1>
-        <Button onClick={() => setCreating(true)}>New task</Button>
+        <Button onClick={() => setCreating(true)} icon={faPlus}>New task</Button>
       </div>
 
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -110,7 +111,7 @@ function TasksList() {
               />
             </div>
           )}
-          {hasFilters && <Button variant="ghost" size="sm" onClick={() => url.set({ status: "", assigneeId: "", page: "" })}>Clear filters</Button>}
+          {hasFilters && <Button variant="ghost" size="sm" onClick={() => url.set({ status: "", assigneeId: "", page: "" })} icon={faXmark}>Clear filters</Button>}
         </div>
       </div>
 
@@ -120,9 +121,10 @@ function TasksList() {
 
       {tasks.data && rows.length === 0 && (
         <EmptyState
+          icon={faListCheck}
           title={view === "overdue" ? "Nothing overdue" : view === "upcoming" ? "No upcoming tasks" : "No tasks found"}
           hint={view === "overdue" ? "You are all caught up." : "Create a task to keep track of your next steps."}
-          action={<Button onClick={() => setCreating(true)}>New task</Button>}
+          action={<Button onClick={() => setCreating(true)} icon={faPlus}>New task</Button>}
         />
       )}
 
@@ -151,8 +153,8 @@ function TasksList() {
                   </Td>
                   <Td>
                     <span className={t.isOverdue ? "font-medium text-red-700" : ""}>{formatDateTime(t.dueDate)}</span>
-                    {t.isOverdue && <span className="ml-2"><Badge tone="red">Overdue</Badge></span>}
-                    {t.source === "AUTOMATION" && <span className="ml-2"><Badge tone="purple">Automation</Badge></span>}
+                    {t.isOverdue && <span className="ml-2"><Badge tone="red" icon={faClock}>Overdue</Badge></span>}
+                    {t.source === "AUTOMATION" && <span className="ml-2"><Badge tone="purple" icon={faRobot}>Automation</Badge></span>}
                   </Td>
                   <Td><LinkedRecord task={t} /></Td>
                   <Td>{t.assignee.name}</Td>
@@ -161,14 +163,14 @@ function TasksList() {
                     <div className="flex gap-1">
                       {t.status === "PENDING" && (
                         <>
-                          <Button size="sm" variant="secondary" disabled={busyId === t.id} onClick={() => setStatus(t, "COMPLETED")}>Complete</Button>
-                          <Button size="sm" variant="ghost" disabled={busyId === t.id} onClick={() => setStatus(t, "CANCELLED")}>Cancel</Button>
+                          <Button size="sm" variant="secondary" disabled={busyId === t.id} onClick={() => setStatus(t, "COMPLETED")} icon={faCheck}>Complete</Button>
+                          <Button size="sm" variant="ghost" disabled={busyId === t.id} onClick={() => setStatus(t, "CANCELLED")} icon={faXmark}>Cancel</Button>
                         </>
                       )}
                       {t.status !== "PENDING" && (
-                        <Button size="sm" variant="ghost" disabled={busyId === t.id} onClick={() => setStatus(t, "PENDING")}>Reopen</Button>
+                        <Button size="sm" variant="ghost" disabled={busyId === t.id} onClick={() => setStatus(t, "PENDING")} icon={faRotateLeft}>Reopen</Button>
                       )}
-                      <Button size="sm" variant="ghost" onClick={() => setEditing(t)}>Edit</Button>
+                      <Button size="sm" variant="ghost" onClick={() => setEditing(t)} icon={faPen}>Edit</Button>
                     </div>
                   </Td>
                 </tr>

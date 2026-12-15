@@ -3,6 +3,7 @@ import { Card } from "@/components/ui";
 import { formatMoney } from "@/lib/format";
 import type { ContactSummary, DealSummary, LeadSummary } from "@/lib/types";
 import { PriorityBadge, StageBadge, StatusBadge } from "./badges";
+import { faAddressBook, faBullseye, faHandshake } from "@fortawesome/free-solid-svg-icons";
 
 const Empty = ({ text }: { text: string }) => <p className="text-sm text-slate-500">{text}</p>;
 const linkCls = "font-medium text-indigo-600 hover:underline";
@@ -10,7 +11,7 @@ const linkCls = "font-medium text-indigo-600 hover:underline";
 /** Read-only lists of records related to a company / contact / lead. */
 export function RelatedLeads({ leads }: { leads: LeadSummary[] }) {
   return (
-    <Card title={`Leads (${leads.length})`}>
+    <Card title={`Leads (${leads.length})`} icon={faBullseye}>
       {leads.length === 0 ? <Empty text="No leads you can see." /> : (
         <ul className="divide-y divide-slate-100">
           {leads.map((l) => (
@@ -27,7 +28,7 @@ export function RelatedLeads({ leads }: { leads: LeadSummary[] }) {
 
 export function RelatedDeals({ deals }: { deals: DealSummary[] }) {
   return (
-    <Card title={`Deals (${deals.length})`}>
+    <Card title={`Deals (${deals.length})`} icon={faHandshake}>
       {deals.length === 0 ? <Empty text="No deals yet." /> : (
         <ul className="divide-y divide-slate-100">
           {deals.map((d) => (
@@ -44,7 +45,7 @@ export function RelatedDeals({ deals }: { deals: DealSummary[] }) {
 
 export function RelatedContacts({ contacts }: { contacts: ContactSummary[] }) {
   return (
-    <Card title={`Contacts (${contacts.length})`}>
+    <Card title={`Contacts (${contacts.length})`} icon={faAddressBook}>
       {contacts.length === 0 ? <Empty text="No contacts at this company yet." /> : (
         <ul className="divide-y divide-slate-100">
           {contacts.map((c) => (

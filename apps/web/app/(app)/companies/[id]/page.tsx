@@ -5,12 +5,13 @@ import { useState } from "react";
 import { CompanyForm } from "@/components/crm/CompanyForm";
 import { InfoRow } from "@/components/crm/DetailBits";
 import { RelatedContacts, RelatedDeals, RelatedLeads } from "@/components/crm/related";
-import { Alert, Badge, Button, Card, ConfirmDialog, Loading, Modal } from "@/components/ui";
+import { Alert, Badge, Button, Card, ConfirmDialog, Loading, Modal, Icon } from "@/components/ui";
 import { api } from "@/lib/api";
 import { errText } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { CompanyDetail } from "@/lib/types";
+import { faArrowLeft, faBoxArchive, faCalendarDay, faCircleInfo, faGlobe, faIndustry, faPen, faRotateLeft, faUserTie } from "@fortawesome/free-solid-svg-icons";
 
 export default function CompanyDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -48,7 +49,7 @@ export default function CompanyDetailPage() {
 
   return (
     <div className="space-y-6">
-      <Link href="/companies" className="text-sm text-indigo-600 hover:underline">&larr; All companies</Link>
+      <Link href="/companies" className="inline-flex items-center gap-1.5 text-sm text-indigo-600 hover:underline"><Icon icon={faArrowLeft} className="text-xs" />All companies</Link>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">{c.name}</h1>
@@ -56,8 +57,8 @@ export default function CompanyDetailPage() {
         </div>
         {c.canEdit ? (
           <div className="flex gap-2">
-            <Button variant="secondary" onClick={() => setEditing(true)}>Edit</Button>
-            {archived ? <Button disabled={busy} onClick={toggleArchive}>Restore</Button> : <Button variant="danger" onClick={() => setConfirming(true)}>Archive</Button>}
+            <Button variant="secondary" onClick={() => setEditing(true)} icon={faPen}>Edit</Button>
+            {archived ? <Button disabled={busy} onClick={toggleArchive} icon={faRotateLeft}>Restore</Button> : <Button variant="danger" onClick={() => setConfirming(true)} icon={faBoxArchive}>Archive</Button>}
           </div>
         ) : (
           <p className="text-xs text-slate-500">Only {c.createdBy.name} or an admin can edit this company.</p>
@@ -65,12 +66,12 @@ export default function CompanyDetailPage() {
       </div>
       {actionError && <Alert>{actionError}</Alert>}
 
-      <Card title="Details">
+      <Card title="Details" icon={faCircleInfo}>
         <dl className="divide-y divide-slate-100">
-          <InfoRow label="Website">{c.website && <a className="text-indigo-600 hover:underline" href={c.website} target="_blank" rel="noreferrer">{c.website}</a>}</InfoRow>
-          <InfoRow label="Industry">{c.industry}</InfoRow>
-          <InfoRow label="Created by">{c.createdBy.name}</InfoRow>
-          <InfoRow label="Created">{formatDate(c.createdAt)}</InfoRow>
+          <InfoRow label="Website" icon={faGlobe}>{c.website && <a className="text-indigo-600 hover:underline" href={c.website} target="_blank" rel="noreferrer">{c.website}</a>}</InfoRow>
+          <InfoRow label="Industry" icon={faIndustry}>{c.industry}</InfoRow>
+          <InfoRow label="Created by" icon={faUserTie}>{c.createdBy.name}</InfoRow>
+          <InfoRow label="Created" icon={faCalendarDay}>{formatDate(c.createdAt)}</InfoRow>
         </dl>
       </Card>
       <div className="grid gap-6 lg:grid-cols-3">
@@ -82,7 +83,7 @@ export default function CompanyDetailPage() {
       <Modal open={editing} title="Edit company" onClose={() => setEditing(false)}>
         <CompanyForm company={c} onCancel={() => setEditing(false)} onSaved={() => { setEditing(false); company.reload(); }} />
       </Modal>
-      <ConfirmDialog open={confirming} title="Archive company" message={`Archive "${c.name}"? It will be hidden from the directory but can be restored.`} confirmLabel="Archive" busy={busy} onConfirm={toggleArchive} onCancel={() => setConfirming(false)} />
+      <ConfirmDialog open={confirming} title="Archive company" message={`Archive "${c.name}"? It will be hidden from the directory but can be restored.`} confirmLabel="Archive" confirmIcon={faBoxArchive} busy={busy} onConfirm={toggleArchive} onCancel={() => setConfirming(false)} />
     </div>
   );
 }

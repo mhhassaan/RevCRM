@@ -4,20 +4,25 @@ import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { api } from "@/lib/api";
 import type { User } from "@/lib/types";
-import { Badge, Button } from "@/components/ui";
+import {
+  faAddressBook, faBuilding, faBullseye, faGaugeHigh, faHandshake, faListCheck, faRightFromBracket, faUsers, faCircleUser,
+  type IconDefinition,
+} from "@fortawesome/free-solid-svg-icons";
+import { Badge, Button, Icon } from "@/components/ui";
+import { Logo } from "@/components/Logo";
 
 const UserContext = createContext<User | null>(null);
 /** Current signed-in user (only valid inside the app shell). */
 export const useCurrentUser = () => useContext(UserContext) as User;
 
-const NAV = [
-  { href: "/dashboard", label: "Dashboard" },
-  { href: "/leads", label: "Leads" },
-  { href: "/companies", label: "Companies" },
-  { href: "/contacts", label: "Contacts" },
-  { href: "/deals", label: "Deals" },
-  { href: "/tasks", label: "Tasks" },
-  { href: "/users", label: "Users", adminOnly: true },
+const NAV: { href: string; label: string; icon: IconDefinition; adminOnly?: boolean }[] = [
+  { href: "/dashboard", label: "Dashboard", icon: faGaugeHigh },
+  { href: "/leads", label: "Leads", icon: faBullseye },
+  { href: "/companies", label: "Companies", icon: faBuilding },
+  { href: "/contacts", label: "Contacts", icon: faAddressBook },
+  { href: "/deals", label: "Deals", icon: faHandshake },
+  { href: "/tasks", label: "Tasks", icon: faListCheck },
+  { href: "/users", label: "Users", icon: faUsers, adminOnly: true },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -41,7 +46,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <UserContext.Provider value={user}>
       <div className="flex min-h-screen">
         <aside className="w-56 shrink-0 border-r border-slate-200 bg-white">
-          <div className="px-5 py-5 text-lg font-bold text-indigo-600">CRM</div>
+          <div className="px-5 py-5"><Link href="/dashboard" aria-label="RevCRM home"><Logo /></Link></div>
           <nav className="space-y-1 px-3">
             {NAV.filter((n) => !n.adminOnly || user.role === "ADMIN").map((n) => {
               const active = pathname.startsWith(n.href);
@@ -49,10 +54,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Link
                   key={n.href}
                   href={n.href}
-                  className={`block rounded-md px-3 py-2 text-sm font-medium ${
+                  className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium ${
                     active ? "bg-indigo-50 text-indigo-700" : "text-slate-600 hover:bg-slate-100"
                   }`}
                 >
+                  <Icon icon={n.icon} fixedWidth className={active ? "text-indigo-600" : "text-slate-400"} />
                   {n.label}
                 </Link>
               );
@@ -61,9 +67,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="flex items-center justify-end gap-3 border-b border-slate-200 bg-white px-6 py-3">
-            <span className="text-sm text-slate-700">{user.name}</span>
+            <span className="flex items-center gap-2 text-sm text-slate-700">
+              <Icon icon={faCircleUser} className="text-lg text-slate-400" />
+              {user.name}
+            </span>
             <Badge tone={user.role === "ADMIN" ? "purple" : "blue"}>{user.role === "ADMIN" ? "Admin" : "Sales rep"}</Badge>
-            <Button variant="secondary" size="sm" onClick={logout}>
+            <Button variant="secondary" size="sm" icon={faRightFromBracket} onClick={logout}>
               Log out
             </Button>
           </header>

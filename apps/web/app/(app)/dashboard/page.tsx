@@ -1,11 +1,13 @@
 "use client";
 import Link from "next/link";
 import { Suspense } from "react";
+import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
 import { useCurrentUser } from "@/components/AppShell";
-import { Alert, Button, Card, EmptyState, Input, Select, Table, TBody, Td, Th, THead } from "@/components/ui";
+import { Alert, Button, Card, Icon, EmptyState, Input, Select, Table, TBody, Td, Th, THead } from "@/components/ui";
 import { formatMoney, STAGE_LABEL, STATUS_LABEL } from "@/lib/format";
 import { useApi, useUrlState } from "@/lib/hooks";
 import type { DashboardSummary, LeadStatus, UserOption } from "@/lib/types";
+import { faBullseye, faFilter, faHandshake, faListCheck, faRotate, faTriangleExclamation, faTrophy, faUsers } from "@fortawesome/free-solid-svg-icons";
 
 // useSearchParams needs a Suspense boundary in the App Router
 export default function DashboardPage() {
@@ -104,7 +106,7 @@ function Dashboard() {
       {summary.error && (
         <div className="space-y-2">
           <Alert>{summary.error}</Alert>
-          <Button variant="secondary" size="sm" onClick={summary.reload}>Try again</Button>
+          <Button variant="secondary" size="sm" onClick={summary.reload} icon={faRotate}>Try again</Button>
         </div>
       )}
       {summary.loading && !d && !rangeError && !summary.error && <Skeleton />}
@@ -124,10 +126,15 @@ function Dashboard() {
 }
 
 // ---------- KPI cards ----------
-function Kpi({ title, value, sub, note, href, tone }: { title: string; value: string | number; sub?: string; note: string; href?: string; tone?: "red" }) {
+function Kpi({ title, icon, value, sub, note, href, tone }: { title: string; icon: IconDefinition; value: string | number; sub?: string; note: string; href?: string; tone?: "red" }) {
   const body = (
     <div className={`h-full rounded-lg border bg-white p-4 shadow-sm ${tone === "red" ? "border-red-200" : "border-slate-200"} ${href ? "transition-colors hover:border-indigo-300" : ""}`}>
-      <p className="text-sm font-medium text-slate-600">{title}</p>
+      <p className="flex items-center justify-between text-sm font-medium text-slate-600">
+        {title}
+        <span className={`flex h-8 w-8 items-center justify-center rounded-md text-base ${tone === "red" ? "bg-red-50 text-red-600" : "bg-indigo-50 text-indigo-600"}`}>
+          <Icon icon={icon} />
+        </span>
+      </p>
       <p className={`mt-1 text-2xl font-semibold ${tone === "red" ? "text-red-600" : "text-slate-900"}`}>{value}</p>
       {sub && <p className="mt-0.5 text-sm text-slate-600">{sub}</p>}
       <p className="mt-2 text-xs uppercase tracking-wide text-slate-400">{note}</p>
@@ -139,16 +146,17 @@ function Kpi({ title, value, sub, note, href, tone }: { title: string; value: st
 function Kpis({ d }: { d: DashboardSummary }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-      <Kpi title="Total leads" value={d.leads.total} sub={`${d.leads.newInRange} new in range`} note="Current" href="/leads" />
-      <Kpi title="Open deals" value={d.deals.openCount} sub={`${formatMoney(d.deals.openValue)} pipeline`} note="Current" href="/deals" />
+      <Kpi title="Total leads" icon={faBullseye} value={d.leads.total} sub={`${d.leads.newInRange} new in range`} note="Current" href="/leads" />
+      <Kpi title="Open deals" icon={faHandshake} value={d.deals.openCount} sub={`${formatMoney(d.deals.openValue)} pipeline`} note="Current" href="/deals" />
       <Kpi
         title="Won value"
+        icon={faTrophy}
         value={formatMoney(d.deals.wonValue)}
         sub={`${d.deals.wonCount} won, ${d.deals.lostCount} lost - win rate ${percent(d.deals.winRate)}`}
         note="In selected range"
       />
-      <Kpi title="Pending tasks" value={d.tasks.pending} sub={`${d.tasks.dueToday} due today`} note="Current" href="/tasks" />
-      <Kpi title="Overdue tasks" value={d.tasks.overdue} sub={`${d.tasks.completedInRange} completed in range`} note="Current" href="/tasks?view=overdue" tone={d.tasks.overdue > 0 ? "red" : undefined} />
+      <Kpi title="Pending tasks" icon={faListCheck} value={d.tasks.pending} sub={`${d.tasks.dueToday} due today`} note="Current" href="/tasks" />
+      <Kpi title="Overdue tasks" icon={faTriangleExclamation} value={d.tasks.overdue} sub={`${d.tasks.completedInRange} completed in range`} note="Current" href="/tasks?view=overdue" tone={d.tasks.overdue > 0 ? "red" : undefined} />
     </div>
   );
 }
@@ -175,9 +183,9 @@ function LeadsByStatus({ d }: { d: DashboardSummary }) {
   const statuses = Object.keys(STATUS_LABEL) as LeadStatus[];
   const max = Math.max(...statuses.map((s) => d.leads.byStatus[s]));
   return (
-    <Card title="Leads by status (current)">
+    <Card title="Leads by status (current)" icon={faBullseye}>
       {d.leads.total === 0 ? (
-        <EmptyState title="No leads yet" hint="Leads you create will show up here." />
+        <EmptyState icon={faBullseye} title="No leads yet" hint="Leads you create will show up here." />
       ) : (
         <ul className="space-y-1">
           {statuses.map((s) => (
@@ -192,9 +200,9 @@ function LeadsByStatus({ d }: { d: DashboardSummary }) {
 function PipelineByStage({ d }: { d: DashboardSummary }) {
   const max = Math.max(...d.deals.byStage.map((s) => s.count));
   return (
-    <Card title="Open pipeline by stage (current)">
+    <Card title="Open pipeline by stage (current)" icon={faFilter}>
       {d.deals.openCount === 0 ? (
-        <EmptyState title="No open deals" hint="Open deals will be grouped by stage here." />
+        <EmptyState icon={faHandshake} title="No open deals" hint="Open deals will be grouped by stage here." />
       ) : (
         <ul className="space-y-1">
           {d.deals.byStage.map((s) => (
@@ -210,9 +218,9 @@ function PipelineByStage({ d }: { d: DashboardSummary }) {
 function RepTable({ d, isAdmin }: { d: DashboardSummary; isAdmin: boolean }) {
   const title = isAdmin && d.scope === "all" ? "Sales rep summary" : "My summary";
   return (
-    <Card title={title}>
+    <Card title={title} icon={faUsers}>
       {d.reps.length === 0 ? (
-        <EmptyState title="No sales reps yet" />
+        <EmptyState icon={faUsers} title="No sales reps yet" />
       ) : (
         <Table>
           <THead>

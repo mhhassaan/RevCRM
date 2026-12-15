@@ -4,9 +4,11 @@ import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorat
 import { DashboardService } from './dashboard.service';
 import { DashboardQueryDto } from './dto/dashboard-query.dto';
 import { DashboardSummaryDto } from './dto/dashboard-summary.dto';
+import { ApiErrors } from '../common/dto/error-response.dto';
 
 @ApiTags('dashboard')
 @ApiCookieAuth('access_token') @ApiBearerAuth()
+@ApiErrors(400, 401)
 @Controller('dashboard')
 export class DashboardController {
   constructor(private dashboard: DashboardService) {}

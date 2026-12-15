@@ -7,6 +7,7 @@ import { useApi } from "@/lib/hooks";
 import type { Company, Lead, LeadSource, LeadStatus, Paginated, Priority, UserOption } from "@/lib/types";
 import { useCurrentUser } from "@/components/AppShell";
 import { Alert, Button, Input, Select, Textarea } from "@/components/ui";
+import { faFloppyDisk, faXmark } from "@fortawesome/free-solid-svg-icons";
 
 interface Props {
   /** Pass an existing lead to edit it; omit to create. */
@@ -92,8 +93,8 @@ export function LeadForm({ lead, onSaved, onCancel }: Props) {
       <Textarea label="Notes" value={form.notes} onChange={set("notes")} />
       {error && <Alert>{error}</Alert>}
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="secondary" onClick={onCancel}>Cancel</Button>
-        <Button type="submit" disabled={saving}>{saving ? "Saving..." : lead ? "Save changes" : "Create lead"}</Button>
+        <Button type="button" variant="secondary" onClick={onCancel} icon={faXmark}>Cancel</Button>
+        <Button type="submit" disabled={saving} icon={faFloppyDisk}>{saving ? "Saving..." : lead ? "Save changes" : "Create lead"}</Button>
       </div>
     </form>
   );

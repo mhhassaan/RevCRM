@@ -1,58 +1,336 @@
-# AI-Powered CRM & Sales Management App
+# RevCRM — AI-powered CRM & sales management
 
-Full-stack CRM (NestJS + Prisma + PostgreSQL + Next.js). See `docs/PLAN.md` for the build plan. Setup instructions are added as phases land.
+**RevCRM** is a full-stack CRM for small sales teams. Sales reps manage leads, contacts, companies, deals and follow-up tasks; admins manage users and see the whole pipeline on a dashboard. An AI assistant (DeepSeek, called only from the backend) summarises a lead and drafts a follow-up email, and one automation turns a *Qualified* lead into a follow-up task, exactly once.
 
-## Getting started (Phase 1)
+Built as an internship project: NestJS + Prisma + PostgreSQL API, Next.js web app, automated unit and end-to-end tests.
 
-Requirements: Node 22, npm 10, PostgreSQL 16 running locally with databases `crm` (dev) and `crm_test` (tests).
+## Contents
+
+- [Features](#features) · [Tech stack](#tech-stack) · [Project structure](#project-structure)
+- [Prerequisites](#prerequisites) · [Setup](#setup) · [Using Neon](#using-neon-hosted-postgres) · [Demo accounts](#demo-accounts)
+- [Testing](#testing) · [API documentation](#api-documentation) · [Security](#security) · [Design decisions](#design-decisions)
+- [Troubleshooting](#troubleshooting)
+- More docs: [docs/ERD.md](docs/ERD.md) (database design) · [docs/DEMO.md](docs/DEMO.md) (demo script) · [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) (requirements checklist) · [docs/PLAN.md](docs/PLAN.md) (build plan) · [docs/openapi.json](docs/openapi.json) (exported OpenAPI spec)
+
+## Features
+
+- **Users & access:** cookie-based login, two roles (admin, sales rep), admin creates users and activates/deactivates them (deactivation takes effect immediately).
+- **Leads:** create, edit, archive/restore, assign (admin); search, filter by status/source/priority/owner, sort, server-side pagination; detail page with deals, tasks and activity feed. Reps only see their own leads.
+- **Companies & contacts:** shared directory with search and pagination, links between leads, contacts and companies; reps edit only what they created.
+- **Deals:** linked to a lead, value in money, stage pipeline (New opportunity, In discussion, Proposal, Negotiation, Won, Lost) with a stage stepper, stage-change note, full stage history and `closedAt` handling.
+- **Tasks & activities:** tasks with due dates (Upcoming / Overdue / All tabs, complete/cancel/reopen), notes/calls/emails/meetings logged on leads and deals.
+- **Dashboard:** date-range filter (presets or custom), new leads, won value/count, win rate, lead status breakdown, open pipeline by stage, pending/overdue tasks, per-rep table; admin sees everything, a rep sees only their own numbers.
+- **AI assistant:** lead summary with suggested follow-ups, and an editable email draft (purpose/tone/instructions). Nothing is sent and no CRM record is changed by AI.
+- **Automation:** lead becomes *Qualified* -> follow-up task due in 2 days, created once per lead, atomically and safe against duplicate/concurrent requests.
+- **Quality:** Swagger docs, 97 unit + 90 end-to-end tests, consistent error format, seed data.
+
+## Tech stack
+
+| Area | Technology |
+|---|---|
+| API | NestJS 10, TypeScript, class-validator / class-transformer, Passport JWT, bcryptjs, helmet, `@nestjs/throttler` |
+| Database | PostgreSQL 14+, Prisma 5 (migrations + client) |
+| Web | Next.js 16 (App Router), React 19, Tailwind CSS 4 |
+| Icons | [Font Awesome Free](https://fontawesome.com) 7 (npm packages, individual icon imports, `@fortawesome/react-fontawesome`); setup recorded in [`.font-awesome.md`](.font-awesome.md) |
+| AI | DeepSeek Chat Completions API (OpenAI-compatible) via `fetch`, behind an `AiProvider` interface |
+| API docs | `@nestjs/swagger` (Swagger UI + OpenAPI JSON) |
+| Tests | Jest, Supertest, ts-jest |
+| Tooling | npm workspaces monorepo, tsx (seed / scripts) |
+
+## Project structure
+
+```
+RevCRM/
+├── apps/
+│   ├── api/                  NestJS REST API
+│   │   ├── prisma/           schema.prisma, migrations/, seed.ts
+│   │   ├── scripts/          export-openapi.ts
+│   │   ├── src/
+│   │   │   ├── auth/         login/logout/me, JWT strategy (cookie or Bearer)
+│   │   │   ├── users/        admin user management
+│   │   │   ├── leads/ companies/ contacts/ deals/ tasks/ activities/
+│   │   │   ├── dashboard/    metrics + date-range handling
+│   │   │   ├── ai/           AiProvider interface, DeepSeek provider, prompt/context builders, parsing
+│   │   │   ├── automation/   lead-qualified rule + idempotency
+│   │   │   ├── common/       guards, decorators, ownership helpers, exception filter, pagination DTO
+│   │   │   ├── prisma/       PrismaService
+│   │   │   └── setup.ts      helmet, global pipes/filters/CORS + Swagger config (shared with tests)
+│   │   └── test/             end-to-end tests (Supertest against the crm_test database)
+│   └── web/                  Next.js app
+│       ├── app/              routes: login, (app)/dashboard, leads, companies, contacts, deals, tasks, users
+│       ├── components/       ui/ (buttons, tables, modal...) and crm/ (forms, cards, AI card, stage control)
+│       ├── lib/              API client, types, formatting, hooks
+│       └── proxy.ts          redirect to /login when no session cookie
+├── .font-awesome.md          Font Awesome setup (version, license, import pattern, icon conventions)
+├── docs/                     ERD.md, DEMO.md, REQUIREMENTS.md, PLAN.md, openapi.json, erd.png
+└── package.json              workspace scripts
+```
+
+Each API module follows the same layering: `*.controller.ts` (HTTP + DTOs + Swagger) -> `*.service.ts` (business rules, ownership) -> Prisma.
+
+## Prerequisites
+
+- Node.js 20+ (22 recommended) and npm 10
+- PostgreSQL 14+ running locally **or** a hosted Postgres such as [Neon](https://neon.tech) (see [Using Neon](#using-neon-hosted-postgres))
+- Optional: a DeepSeek API key (https://platform.deepseek.com) for the AI features. Everything else works without it.
+
+## Setup
+
+### 1. Clone and install
 
 ```bash
-# 1. Install all workspaces
+git clone https://github.com/mhhassaan/RevCRM.git
+cd RevCRM
 npm install
+```
 
-# 2. Configure env (placeholders only; edit values if your Postgres differs)
+`npm install` also runs `prisma generate` (a `postinstall` script in `apps/api`), so the Prisma client is ready afterwards.
+
+### 2. Environment files
+
+Bash / macOS / Linux:
+
+```bash
 cp apps/api/.env.example apps/api/.env
 cp apps/api/.env.test.example apps/api/.env.test
 cp apps/web/.env.example apps/web/.env.local
-
-# 3. Create tables and load the synthetic demo data
-npm run db:migrate          # prisma migrate dev (applies migrations to `crm`)
-npm run db:seed             # admin@crm.local / Admin123!, sara@crm.local + omar@crm.local / Sales123!
-
-# 4. Run (two terminals)
-npm run dev:api             # http://localhost:4000/api  (Swagger: /api/docs)
-npm run dev:web             # http://localhost:3000
-
-# 5. Tests (API)
-npm test                    # unit tests
-npm run test:e2e            # integration tests against `crm_test` (resets that DB first)
-
-# Production-style build of both apps
-npm run build
 ```
 
-Sign in at http://localhost:3000/login. The browser only talks to the Next server; `/api/*` is proxied to the API (`API_URL`), so the httpOnly auth cookie is same-origin.
+PowerShell (Windows):
 
-## Features so far
+```powershell
+Copy-Item apps/api/.env.example apps/api/.env
+Copy-Item apps/api/.env.test.example apps/api/.env.test
+Copy-Item apps/web/.env.example apps/web/.env.local
+```
 
-- **Auth & users** (Phase 1): cookie JWT login, admin / sales rep roles, admin user management.
-- **Leads** (Phase 2): list with debounced search, status / source / priority / owner filters, sortable columns, server pagination and a "show archived" toggle (all kept in the URL); detail page with related deals, tasks and activities; create, edit, assign (admin) and archive / restore. Reps only ever see their own leads.
-- **Companies & contacts** (Phase 2): shared directory with search, pagination, detail pages showing related records (leads/deals are limited to what the user owns); reps can edit only records they created.
-- **Deals** (Phase 3): list with search, stage / owner filters, sortable columns, pagination and archive toggle; detail page with a stage stepper (confirmation + optional note), stage history timeline, tasks and activity feed. Every stage change (and the deal's creation) writes a history row in the same transaction; `closedAt` is set on WON/LOST and cleared on reopen. Reps only see and create deals on their own leads.
-- **Tasks** (Phase 3): Upcoming / Overdue / All tabs (overdue rows highlighted), status and assignee filters, complete / cancel / reopen / edit, and a "New task" dialog linked to a lead, deal or contact. Reps only see tasks assigned to them.
-- **Activities** (Phase 3): notes, calls, emails and meetings on leads and deals, with an "Add note" form; interactive Deals / Tasks / Activity sections on the lead page and "Add task" on the contact page.
-- **Dashboard** (Phase 4): `GET /api/dashboard/summary?from&to&ownerId` computes everything with database aggregates (archived leads/deals excluded). Admins see the overall view (optionally filtered to one rep); reps see only their own numbers. Date presets (7 / 30 / 90 days, this month, custom; UTC days, `to` inclusive) live in the URL. *In the selected range*: new leads, won value / count, lost count, win rate, completed tasks. *Current snapshot*: lead totals and status breakdown, open pipeline (count, value, by stage), pending / overdue tasks. Includes a per-rep summary table; cards and bars link to the filtered Leads / Deals / Tasks lists.
-- **AI assistant** (Phase 5): on the lead page, "Generate summary" (summary + follow-up ideas, regenerate) and "Draft email" (purpose / tone / instructions; editable subject and body, copy to clipboard, optional "Save as activity"). Calls go through the API (`POST /api/ai/leads/:id/summary` and `/email-draft`) to DeepSeek; only name, company, status, priority, source, notes, recent activity, deals and open tasks are sent, never email or phone. AI output never changes CRM records and emails are never sent. Errors: 503 not configured, 504 timeout, 502 provider error / invalid response.
-- **Automation** (Phase 5): when a lead becomes Qualified (edit or created as Qualified) a follow-up task is created once per lead, in the same transaction, guarded by a unique `AutomationRun` row (duplicate events create nothing). Such tasks show an "Automation" badge.
-- Swagger docs for every endpoint at `/api/docs`.
+The `.env*` files are git-ignored; the `*.example` files contain placeholders only. Edit `DATABASE_URL` (and `JWT_SECRET`) if needed.
 
-## AI configuration
+**API variables** (`apps/api/.env`)
 
-The AI features use the DeepSeek API. Get a key at https://platform.deepseek.com and put it in `apps/api/.env`:
+| Variable | Required | Default | Purpose |
+|---|---|---|---|
+| `DATABASE_URL` | yes | none | PostgreSQL connection string |
+| `JWT_SECRET` | yes | none | Secret used to sign login tokens. Use a long random string. |
+| `JWT_EXPIRES_IN` | no | `8h` | Token lifetime (the cookie lasts 8 h) |
+| `PORT` | no | `4000` | API port |
+| `WEB_ORIGIN` | no | `http://localhost:3000` | Origin allowed by CORS |
+| `DEEPSEEK_API_KEY` | no | empty | Enables AI endpoints. Empty -> they answer 503. |
+| `DEEPSEEK_BASE_URL` | no | `https://api.deepseek.com` | AI provider base URL |
+| `DEEPSEEK_MODEL` | no | `deepseek-chat` | AI model name |
+| `AI_TIMEOUT_MS` | no | `20000` | Wait this long for the provider, then answer 504 |
+| `THROTTLE_LIMIT` | no | `120` | General rate limit: requests per client IP per window, counted per route |
+| `THROTTLE_TTL_MS` | no | `60000` | Length of the general rate-limit window (ms) |
+| `THROTTLE_LOGIN_LIMIT` | no | `5` | Login attempts per minute per IP (brute-force protection) |
+| `THROTTLE_AI_LIMIT` | no | `10` | AI requests per minute per IP, per AI endpoint (cost control) |
+| `TRUST_PROXY` | no | `0` (`1` in the example file) | Number of reverse proxies in front of the API; the Next.js server counts as one, so the limiter sees the real browser IP |
+| `SEED_ADMIN_EMAIL` | no | `admin@crm.local` | Email of the seeded admin |
+| `SEED_ADMIN_PASSWORD` | no | `Admin123!` | Password of the seeded admin |
+
+**Web variable** (`apps/web/.env.local`)
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `API_URL` | `http://localhost:4000` | Where the Next.js server forwards `/api/*` requests |
+
+`apps/api/.env.test` (used only by e2e tests) has the same shape and must point at a **separate** database whose URL contains `crm_test`. It also raises all `THROTTLE_*` limits to 100000 so rate limiting never makes the other suites flaky.
+
+### 3. Create the database
+
+Local PostgreSQL (adjust user/password to your setup):
+
+```bash
+createdb -U postgres crm
+createdb -U postgres crm_test      # for the e2e tests
+```
+
+or `psql -U postgres -c "CREATE DATABASE crm;"`. With Neon, the database already exists (create a second one or a branch for tests).
+
+### 4. Apply migrations and seed
+
+```bash
+npm run db:deploy     # applies the existing migrations (prisma migrate deploy) - use this for setup
+npm run db:seed       # loads synthetic demo data
+```
+
+- `npm run db:deploy` applies the committed migrations and never creates new ones. Use it for a fresh setup, CI and hosted databases.
+- `npm run db:migrate` is `prisma migrate dev`: for developers who change `schema.prisma` and need a **new** migration generated (it may also reset the DB on drift).
+- `npm run db:seed` **deletes all data in the database and recreates the demo data.** Never run it against a database with data you want to keep.
+
+### 5. Run
+
+Two terminals:
+
+```bash
+npm run dev:api       # API:     http://localhost:4000/api    Swagger: http://localhost:4000/api/docs
+npm run dev:web       # Web app: http://localhost:3000
+```
+
+Open http://localhost:3000 and sign in with a [demo account](#demo-accounts). The browser talks only to the Next.js server, which proxies `/api/*` to the API, so the httpOnly cookie is same-origin and no CORS setup is needed.
+
+Production-style build: `npm run build` (builds API and web). `npm run lint` type-checks the API and lints the web app.
+
+### AI configuration
+
+Put your key in `apps/api/.env` and restart the API:
 
 ```
 DEEPSEEK_API_KEY="sk-..."
-# optional: DEEPSEEK_BASE_URL, DEEPSEEK_MODEL (deepseek-chat), AI_TIMEOUT_MS (20000)
 ```
 
-Restart the API. The key stays on the server and is never sent to the browser. The rest of the app works without a key; the AI endpoints then answer 503 "AI assistant is not configured".
+The key stays on the server and is never sent to the browser.
+
+### Using Neon (hosted Postgres)
+
+1. Copy the connection string from the Neon dashboard into `DATABASE_URL` and adjust it:
+   - keep `sslmode=require`;
+   - **remove** `channel_binding=require` (Prisma's engine does not support it);
+   - add `connect_timeout=30` (a sleeping Neon compute needs a few seconds to wake up);
+   - add `connection_limit=20` (the dashboard runs ~15 queries in parallel; Prisma's default pool is smaller and would serialise them).
+
+   ```
+   DATABASE_URL="postgresql://USER:PASSWORD@HOST/neondb?sslmode=require&connect_timeout=30&connection_limit=20"
+   ```
+2. Pooled (`-pooler` host) or direct host: both work with `npm run db:deploy`. If you see `prepared statement ... already exists` errors with the pooled URL, append `&pgbouncer=true`. The direct host is the safest choice for running migrations.
+3. Use `npm run db:deploy`, **not** `db:migrate` (`migrate dev` needs a shadow database and can reset data).
+4. Tests need their own database: create another Neon database/branch and put its URL in `apps/api/.env.test`. The name must contain `crm_test` (see [Testing](#testing)).
+
+## Demo accounts
+
+Synthetic data only; created by `npm run db:seed`.
+
+| Role | Email | Password |
+|---|---|---|
+| Admin | `admin@crm.local` | `Admin123!` |
+| Sales rep | `sara@crm.local` | `Sales123!` |
+| Sales rep | `omar@crm.local` | `Sales123!` |
+
+The seed contains 6 companies, 12 contacts, 30 leads in all statuses, 14 deals across all stages (some won in the last 60 days) with stage history, tasks (some overdue) and activity notes.
+
+## Testing
+
+```bash
+npm test              # unit tests: 10 suites, 97 tests, no database needed
+npm run test:e2e      # end-to-end tests: 6 suites, 90 tests, need PostgreSQL (crm_test)
+```
+
+**Safety guard:** the e2e global setup resets the database named in `apps/api/.env.test` (`prisma migrate reset`). It refuses to run unless that `DATABASE_URL` contains `crm_test`, so it can never wipe your dev database. Test workers also load `.env.test` instead of `.env`.
+
+**Unit tests** (services with a mocked Prisma, pure functions):
+
+- Auth: password check, inactive users rejected, token contents.
+- Users: password hashing, duplicate email (409), an admin cannot deactivate themselves.
+- Leads / tasks services: ownership scoping (404 for others' records), assignment rules (reps cannot assign to others, inactive/unknown users rejected), `completedAt` handling, overdue flag.
+- Deal stage rules: allowed transitions, `closedAt` set / cleared.
+- Dashboard: UTC date-range resolution, inclusive `to`, validation.
+- AI: prompt context building (fields included, newest activities, truncation, "unknown" for missing data, **never email/phone**), response parsing/validation, DeepSeek provider with mocked `fetch` (missing key -> 503, timeout -> 504, non-2xx and garbage -> 502).
+- Automation: transition detection (only into Qualified), assignee choice, duplicate event creates nothing.
+
+**End-to-end tests** (full Nest app + Supertest + real PostgreSQL):
+
+- Auth & users: login/logout/me, cookie and Bearer auth, wrong password, deactivated user locked out on the next request, admin-only routes (403), validation errors.
+- Ownership: a rep gets **404** for another rep's leads/deals/tasks/AI calls; companies/contacts edit rule (403 for non-creators); admin sees everything.
+- Validation: unknown fields rejected, bad UUIDs, bad enums, negative deal value, invalid pagination -> consistent 400 body.
+- Leads, companies, contacts: CRUD, search, filters, sorting, pagination metadata, archive/restore.
+- Deals / tasks / activities: stage changes with history and `closedAt`, reopen, task upcoming/overdue/all views, completing sets `completedAt`, a task must link a lead, deal or contact.
+- Dashboard: exact numbers for admin and rep, date range moving won value, inclusive end date, owner filter, foreign `ownerId` ignored.
+- AI (provider mocked): shapes of summary/draft, options reach the prompt, 404 on foreign lead, 504 timeout, 502 provider error / invalid output, no email/phone in the prompt, no CRM record changed.
+- Automation: one AUTOMATION task when a lead is qualified, once per lead even after Qualified -> Contacted -> Qualified, event replay creates nothing, **two concurrent requests create exactly one task and one run row**, created-as-Qualified, unowned lead.
+
+- Security (`security.e2e-spec.ts`): helmet headers present and `X-Powered-By` absent, Swagger UI still served; login blocked after 5 attempts with the standard 429 body and `Retry-After` (even the correct password is refused while blocked), clients counted separately by IP, AI endpoints blocked after their limit without calling the provider, general limit on other routes. This suite lowers the limits for its own app and restores them afterwards.
+
+No test calls the real DeepSeek API. The web app has no automated tests; it is verified manually (see [docs/DEMO.md](docs/DEMO.md)) and by type-check, lint and production build.
+
+## API documentation
+
+- Swagger UI: **http://localhost:4000/api/docs** (OpenAPI JSON at `/api/docs-json`).
+- Static copy of the spec: [`docs/openapi.json`](docs/openapi.json). Regenerate with `npm run openapi:export` (builds the API, boots the app without listening or touching the database, writes the file).
+- Authentication: `POST /api/auth/login` sets the httpOnly `access_token` cookie (Swagger UI then works because it is same-origin), or send the token as `Authorization: Bearer <token>`.
+
+| Group | Endpoints (prefix `/api`) |
+|---|---|
+| auth | `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` |
+| users (admin) | `GET/POST /users`, `PATCH /users/:id`, `PATCH /users/:id/status`, `GET /users/options` (any user) |
+| leads | `GET/POST /leads`, `GET/PATCH /leads/:id`, `POST /leads/:id/archive`, `/restore` |
+| companies | `GET/POST /companies`, `GET/PATCH /companies/:id`, `POST .../archive`, `/restore` |
+| contacts | `GET/POST /contacts`, `GET/PATCH /contacts/:id`, `POST .../archive`, `/restore` |
+| deals | `GET/POST /deals`, `GET/PATCH /deals/:id`, `PATCH /deals/:id/stage`, `POST .../archive`, `/restore` |
+| tasks | `GET/POST /tasks`, `PATCH /tasks/:id` |
+| activities | `GET/POST /activities` |
+| dashboard | `GET /dashboard/summary?from&to&ownerId` |
+| ai | `POST /ai/leads/:id/summary`, `POST /ai/leads/:id/email-draft` |
+
+List endpoints return `{ "data": [...], "meta": { "page", "pageSize", "total", "totalPages" } }` and accept `page`, `pageSize` (max 100), `sortBy`, `sortOrder` and resource filters.
+
+**Error format** (all errors):
+
+```json
+{
+  "statusCode": 400,
+  "error": "Bad Request",
+  "message": ["value must not be less than 0"],
+  "path": "/api/deals",
+  "timestamp": "2026-01-15T10:00:00.000Z"
+}
+```
+
+`message` is a string for most errors and a list of strings for validation errors.
+
+## Security
+
+**API (NestJS).**
+
+- **Security headers:** [`helmet`](https://helmetjs.github.io/) is applied in `configureApp()` (`apps/api/src/setup.ts`), so the e2e tests run with it too. It sets a Content-Security-Policy, `X-Content-Type-Options: nosniff`, `X-Frame-Options`, `Strict-Transport-Security`, `Referrer-Policy` and more, and removes `X-Powered-By`. Its default CSP is compatible with Swagger UI at `/api/docs` (checked in a real browser).
+- **Rate limiting:** `@nestjs/throttler` with a global guard, keyed by client IP. Over the limit the API answers **429** with the standard error body (`{ statusCode: 429, error: "Too Many Requests", message, path, timestamp }`) and a `Retry-After` header (seconds); the web login form shows the API message.
+
+  | Scope | Default | Variable |
+  |---|---|---|
+  | Every route (counted per route and client) | 120 per minute | `THROTTLE_LIMIT`, `THROTTLE_TTL_MS` |
+  | `POST /api/auth/login` | 5 per minute | `THROTTLE_LOGIN_LIMIT` |
+  | `POST /api/ai/leads/:id/summary` and `/email-draft` | 10 per minute each | `THROTTLE_AI_LIMIT` |
+
+  The guard runs before authentication, so password guessing is counted even though every attempt fails with 401. IP is a good enough identity for this local app; with real users you would also key the AI limit by user id. Because the browser reaches the API through the Next.js rewrite, set `TRUST_PROXY=1` (the example file does) so the limiter sees the browser's IP from `X-Forwarded-For` instead of treating everybody as `127.0.0.1`. Leave it at `0` when the API is directly exposed, otherwise clients could spoof the header and dodge the limits. Counters are in memory, which is fine for one process; use a shared store (e.g. Redis) when running several instances.
+- **Passwords and sessions:** passwords are hashed with bcrypt (cost 10) and never returned by the API. The JWT lives in an **httpOnly, sameSite=lax cookie** (`secure` in production), so scripts in the page cannot read it. The user is reloaded on every request, so deactivation is immediate.
+- **Authorization:** a global JWT guard plus a role guard cover every route except login/logout; ownership is enforced in the services (foreign records answer 404). `ValidationPipe` with `whitelist` + `forbidNonWhitelisted` blocks mass-assignment, and errors never contain stack traces. CORS only allows `WEB_ORIGIN`.
+
+**Web (Next.js).** `apps/web/next.config.ts` sends `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY` and a `Permissions-Policy` that disables camera, microphone and geolocation on every route, and turns off the `X-Powered-By` header. There is deliberately **no Content-Security-Policy** on the web app: Next.js injects inline bootstrap scripts, so a CSP that does not break the app needs per-request nonces (every page rendered dynamically) or `unsafe-inline`, which would give little protection. React escapes all rendered text and the app never uses `dangerouslySetInnerHTML`, and the auth token is httpOnly, which covers the main XSS risks. A nonce-based CSP is the next hardening step.
+
+## Design decisions
+
+**Modular monolith and layering.** One NestJS app, one module per business area. Controllers only deal with HTTP (DTO validation, Swagger); services hold business rules and ownership checks; only services touch Prisma. This keeps rules in one testable place and means a controller can change without touching the rules.
+
+**Authentication.** Login verifies a bcrypt hash and sets a JWT in an **httpOnly, sameSite=lax cookie**, so JavaScript in the page can never read the token (XSS cannot steal it). Next.js rewrites `/api/*` to the API, so the browser sees one origin: no CORS, and the cookie is first-party. The JWT strategy also accepts `Authorization: Bearer` (Swagger, tests). On **every request the user is reloaded from the database**, so deactivating a user or changing a role takes effect immediately instead of when the token expires. `proxy.ts` in the web app only redirects to `/login`; the API is the real gatekeeper.
+
+**Roles and ownership.** Roles are `ADMIN` and `SALES_REP`. Ownership is enforced in services (via an `ownerScope` helper that adds `ownerId = me` to queries for reps), not in the UI. A rep asking for someone else's lead/deal/task gets **404, not 403**, so the API never reveals that the record exists. Companies and contacts are a shared directory: anyone can read, a rep can edit only records they created (`createdById`), admin can edit all.
+
+**Soft delete.** "Delete" sets `archivedAt`. Archived rows are hidden by default (`includeArchived=true` shows them) and can be restored; history, activities and deals are never orphaned. Foreign keys are `RESTRICT`, so hard deletes cannot corrupt data either.
+
+**Deal stage history and `closedAt`.** Moving a deal updates the stage, writes a `DealStageHistory` row, sets or clears `closedAt` (set for Won/Lost, cleared on reopen) and optionally adds a note activity, all in **one database transaction**; the history can never disagree with the deal. Creating a deal writes the first history row (from = null).
+
+**Dashboard metrics.** Two kinds of numbers: *range-based* (new leads, won value/count, lost count, win rate, completed tasks use the selected dates) and *snapshots* (lead status counts, open pipeline, pending/overdue tasks describe "now" and ignore the range), because "what is in the pipeline" is only meaningful today while "what did we win" is about a period. Dates are UTC days with `to` inclusive. Everything is computed with database aggregates (`count`, `groupBy`, `aggregate`), never by loading rows into Node; archived leads/deals are excluded.
+
+**AI.** The API key lives only on the server and the call goes through an `AiProvider` interface (DeepSeek implementation), so it is swappable and mockable in tests. *Data minimisation:* only name, company, status, priority, source, notes, a few recent activity notes, deals and open tasks are sent; **never email or phone**. The prompt tells the model to use only the given facts and to say "unknown" instead of inventing details (anti-hallucination). Email drafts are requested as JSON and validated. Error mapping: no key -> **503**, timeout -> **504**, provider error or unusable output -> **502** (the provider's response body is never echoed). AI output is returned to the UI only: it never writes CRM records and never sends email; the user edits and copies the draft.
+
+**Automation.** When a lead becomes Qualified (edited, or created as Qualified), a task "Follow up with qualified lead" is created in the **same transaction** as the status change, due in 2 days, assigned to the lead's owner. Idempotency comes from the database: `AutomationRun` has `UNIQUE (rule, entityId)` and the service inserts with `INSERT ... ON CONFLICT DO NOTHING` (`createMany({ skipDuplicates: true })`). One affected row means "I own this event, create the task"; zero rows means "already handled". It is once per lead: moving it away and back creates no second task. A plain `INSERT` would also be unique-safe, but on conflict Postgres **aborts the whole transaction**, which would roll back the user's status change; `ON CONFLICT DO NOTHING` avoids that, and concurrent requests cannot both win.
+
+**Performance.** Prisma's `relationJoins` preview loads relations in one JOINed query instead of one query per relation; list endpoints run the page query and the count concurrently with `Promise.all` (not in a transaction); detail endpoints do a single lookup that doubles as the ownership check. Measured with 250 ms simulated database latency, a heavy page went from 4.8 s to 1.0 s.
+
+**Validation and errors.** A global `ValidationPipe` with `whitelist` and `forbidNonWhitelisted` rejects unknown fields (no mass-assignment) and transforms types; route ids are validated with `ParseUUIDPipe`. One exception filter produces the same body for every error, maps Prisma errors (`P2025` -> 404, `P2002` -> 409, `P2003` -> 400), and turns unknown errors into a generic 500 with **no stack trace** in the response.
+
+**Money.** Deal values are `Decimal(12,2)` in PostgreSQL (no floating-point rounding errors) with a `CHECK (value >= 0)`; the API converts them to numbers for JSON.
+
+## Optional features not implemented
+
+Kanban board for deals, CSV import/export, lead scoring and dashboard charts were out of scope (the dashboard uses cards, bars and tables).
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `P1001: Can't reach database server` | Postgres not running, wrong host/port in `DATABASE_URL`, port 5432 blocked by a firewall/VPN, or a Neon compute that is waking up (retry; keep `connect_timeout=30`). |
+| `@prisma/client did not initialize yet` | The client was not generated. Run `npm install` again or `npm exec -w apps/api -- prisma generate`. |
+| `EADDRINUSE` / port already in use | Change `PORT` in `apps/api/.env` (and `API_URL` in `apps/web/.env.local`), or stop the other process. For the web app: `npm run dev -w apps/web -- -p 3001` (and set `WEB_ORIGIN` accordingly). |
+| e2e: "Refusing to run e2e tests: DATABASE_URL must point at the crm_test database" | `apps/api/.env.test` must exist and its `DATABASE_URL` must contain `crm_test`. |
+| Login works in Swagger/curl but not in the browser | The browser must use the Next.js URL (http://localhost:3000), not the API port, so `/api` is proxied and the cookie is same-origin. |
+| AI buttons show "AI assistant is not configured" | Set `DEEPSEEK_API_KEY` in `apps/api/.env` and restart the API. |
+| Prisma `prepared statement` errors on Neon | Add `&pgbouncer=true` to the pooled URL, or use the direct host. |

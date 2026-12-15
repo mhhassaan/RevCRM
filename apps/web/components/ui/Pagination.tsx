@@ -1,4 +1,6 @@
+import { faChevronLeft, faChevronRight } from "@fortawesome/free-solid-svg-icons";
 import { Button } from "./Button";
+import { Icon } from "./Icon";
 
 interface Props {
   page: number;
@@ -15,10 +17,12 @@ export function Pagination({ page, totalPages, total, onChange }: Props) {
       </span>
       <div className="flex gap-2">
         <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => onChange(page - 1)}>
+          <Icon icon={faChevronLeft} className="text-[0.8em]" />
           Previous
         </Button>
         <Button variant="secondary" size="sm" disabled={page >= totalPages} onClick={() => onChange(page + 1)}>
           Next
+          <Icon icon={faChevronRight} className="text-[0.8em]" />
         </Button>
       </div>
     </div>
