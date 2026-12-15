@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   faAddressBook, faBuilding, faBullseye, faChevronLeft, faChevronRight, faGaugeHigh, faHandshake,
-  faListCheck, faMagnifyingGlass, faRightFromBracket, faUserGear, type IconDefinition,
+  faListCheck, faGears, faMagnifyingGlass, faRightFromBracket, faUserGear, type IconDefinition,
 } from "@fortawesome/free-solid-svg-icons";
 import { api } from "@/lib/api";
 import { formatMoney, STAGE_COLOR, STAGE_LABEL, STATUS_COLOR, STATUS_LABEL } from "@/lib/format";
@@ -145,6 +145,7 @@ export function CommandPalette({ user, collapsed, onClose, onToggleSidebar, onSi
       { section: "Go to", icon: faBuilding, label: "Companies", action: "Go to Companies", run: go("/companies") },
     ];
     if (isAdmin) pages.push({ section: "Go to", icon: faUserGear, label: "Users", action: "Go to Users", run: go("/users") });
+    if (isAdmin) pages.push({ section: "Go to", icon: faGears, label: "Automations", action: "Go to Automations", run: go("/automations") });
     const prefs: Item[] = [
       { section: "Workspace", icon: collapsed ? faChevronRight : faChevronLeft, label: collapsed ? "Expand sidebar" : "Collapse sidebar", meta: <Kbd>[</Kbd>, action: collapsed ? "Expand" : "Collapse", run: onToggleSidebar },
       { section: "Workspace", icon: faRightFromBracket, label: "Sign out", sub: user.name, action: "Sign out", run: onSignOut },

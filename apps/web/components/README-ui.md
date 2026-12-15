@@ -2,7 +2,7 @@
 
 Import everything from `@/components/ui`. Tokens live in `app/globals.css` (13px base, `text-sm` = 13px, indigo-600 accent, hairline slate borders, `shadow-seg`, `shadow-menu`, `shadow-dialog`, `press` utility, `animate-pop|dialog|toast|fade`).
 
-- Controls: `Button` (primary/secondary/danger/ghost, sm/md, `icon`; `buttonClass()` styles a `<Link>` as a button), `Input`/`Select`/`Textarea` (`label`, `hint`, `error`), `Segmented`, `Tabs`, `Kbd`.
+- Controls: `Button` (primary/secondary/danger/ghost, sm/md, `icon`; `buttonClass()` styles a `<Link>` as a button), `Input`/`Select`/`Textarea` (`label`, `hint`, `error`), `Segmented`, `Switch` (role="switch", `label` is its accessible name), `Tabs`, `Kbd`.
 - Display: `Badge` (neutral pill, `tone` only colours a small dot; `dot="#hex"`), `Dot`, `Card` (`title`, `actions`, `flush`), `Table/THead/TBody/Tr/Th/Td` (dense, sticky header), `Pagination` (pass `pageSize` for "1-15 of 30"), `EmptyState`, `Loading`, `Skeleton`/`SkeletonRows`, `Alert`.
 - Overlays: `Modal` (portal, focus trap, Escape), `ConfirmDialog`, `Popover` and `Menu` (origin-aware, `trigger` is a button element), `Tooltip` (400ms first, instant after), `useToast()` (`toast("Saved", { action: { label: "Undo", onClick } })`).
 - Shell: `components/Page.tsx` (padded scrolling body for plain pages) and `<PageHeader title actions />` (portals the title and primary action into the 48px top bar; works from any page or layout). `useCurrentUser()` and `useShell()` come from `AppShell`.

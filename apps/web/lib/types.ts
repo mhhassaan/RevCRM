@@ -300,3 +300,20 @@ export interface AppNotification {
   readAt: string | null;
   createdAt: string;
 }
+
+// ---------- Automation rules ----------
+export interface AutomationRule {
+  key: string;
+  name: string;
+  /** What starts it, e.g. "A deal moves to Won". */
+  trigger: string;
+  /** What it does, e.g. "Create a kick-off task for the deal and mark its lead Converted". */
+  action: string;
+  enabled: boolean;
+  dueInDays: number;
+  defaultDueInDays: number;
+  updatedAt: string | null;
+  updatedBy: IdName | null;
+  runCount: number;
+  lastRunAt: string | null;
+}
