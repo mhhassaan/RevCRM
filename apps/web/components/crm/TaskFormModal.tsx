@@ -7,7 +7,6 @@ import { errText } from "@/lib/errors";
 import { fromLocalInput, TASK_STATUS_LABEL, toLocalInput, toOptions } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { Contact, Deal, Lead, Paginated, Task, TaskStatus, UserOption } from "@/lib/types";
-import { faFloppyDisk, faXmark } from "@fortawesome/free-solid-svg-icons";
 
 /** Which record a new task is attached to. Setting one of these locks the link (prefilled from a detail page). */
 export interface TaskLink {
@@ -122,12 +121,12 @@ function TaskForm({ task, link, onClose, onSaved }: Omit<Props, "open">) {
       )}
       {isAdmin && (
         <Select label="Assignee" value={form.assigneeId} onChange={set("assigneeId")}
-          options={[{ value: "", label: editing ? "- Keep current -" : "- Me -" }, ...(users.data ?? []).map((u) => ({ value: u.id, label: u.name }))]} />
+          options={[{ value: "", label: editing ? "Keep current" : "Me" }, ...(users.data ?? []).map((u) => ({ value: u.id, label: u.name }))]} />
       )}
       {error && <Alert>{error}</Alert>}
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="secondary" onClick={onClose} icon={faXmark}>Cancel</Button>
-        <Button type="submit" disabled={saving} icon={faFloppyDisk}>{saving ? "Saving..." : editing ? "Save changes" : "Create task"}</Button>
+      <div className="flex justify-end gap-2 pt-1">
+        <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+        <Button type="submit" disabled={saving}>{saving ? "Saving..." : editing ? "Save changes" : "Create task"}</Button>
       </div>
     </form>
   );

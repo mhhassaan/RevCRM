@@ -85,3 +85,9 @@ export const STAGE_COLOR: Record<DealStage, string> = {
 
 /** Initials for avatars: "Sara Haddad" -> "SH". */
 export const initials = (name: string) => name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+
+/** "Overdue, 2 days ago" / "Overdue, yesterday" for a past due date. */
+export function formatOverdue(iso: string, now = new Date()): string {
+  const d = formatDay(iso, now);
+  return `Overdue, ${d === "Today" || d === "Yesterday" ? d.toLowerCase() : d}`;
+}

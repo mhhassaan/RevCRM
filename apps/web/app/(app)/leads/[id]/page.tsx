@@ -1,133 +1,225 @@
 "use client";
-import { PageHeader } from "@/components/PageHeader";
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { useState } from "react";
-import { PriorityBadge, StatusBadge } from "@/components/crm/badges";
+import { useParams, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import { AiAssistantCard } from "@/components/crm/AiAssistantCard";
+import { PriorityBadge } from "@/components/crm/badges";
 import { ActivityFeed } from "@/components/crm/ActivityFeed";
 import { DealsCard } from "@/components/crm/DealsCard";
-import { TasksCard } from "@/components/crm/TasksCard";
-import { InfoRow } from "@/components/crm/DetailBits";
+import { Fact, Facts } from "@/components/crm/DetailBits";
 import { LeadForm } from "@/components/crm/LeadForm";
-import { useCurrentUser } from "@/components/AppShell";
-import { Alert, Badge, Button, Card, ConfirmDialog, Loading, Modal, Icon } from "@/components/ui";
+import { TasksCard } from "@/components/crm/TasksCard";
+import { Alert, Badge, Button, ConfirmDialog, Dot, Icon, Menu, Modal, Skeleton, Tabs, Kbd, useToast, type MenuItem } from "@/components/ui";
 import { api } from "@/lib/api";
 import { errText } from "@/lib/errors";
-import { formatDate, SOURCE_LABEL } from "@/lib/format";
-import { useApi } from "@/lib/hooks";
-import type { LeadDetail } from "@/lib/types";
-import { faArrowLeft, faBoxArchive, faBuilding, faCalendarDay, faCircleInfo, faEnvelope, faPen, faPhone, faRotateLeft, faUser, faUserTie } from "@fortawesome/free-solid-svg-icons";
+import { formatMoney, formatRelative, initials, SOURCE_LABEL, STATUS_COLOR, STATUS_LABEL } from "@/lib/format";
+import { notifyTasksChanged, useApi } from "@/lib/hooks";
+import { notifyLeadsChanged } from "@/lib/leads";
+import type { LeadDetail, LeadStatus } from "@/lib/types";
+import { faChevronDown, faEnvelope, faPhone, faPlus } from "@fortawesome/free-solid-svg-icons";
 
 export default function LeadDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const me = useCurrentUser();
+  return (
+    <Suspense fallback={null}>
+      <LeadDetailView key={id} id={id} />
+    </Suspense>
+  );
+}
+
+type Tab = "activity" | "tasks" | "deals";
+const LIST_PARAMS = ["search", "status", "source", "priority", "ownerId", "archived", "sortBy", "sortOrder", "page"];
+
+function LeadDetailView({ id }: { id: string }) {
+  const toast = useToast();
+  const sp = useSearchParams();
   const lead = useApi<LeadDetail>(`/leads/${id}`);
+  const [tab, setTab] = useState<Tab>("activity");
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [addTask, setAddTask] = useState(false);
+  const [addDeal, setAddDeal] = useState(false);
 
-  if (lead.loading && !lead.data) return <Loading />;
+  // Number keys switch tabs (not while typing or while a dialog is open)
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement;
+      if (t.matches("input, textarea, select") || t.isContentEditable || t.closest('[role="dialog"], [role="menu"]')) return;
+      const next = ({ "1": "activity", "2": "tasks", "3": "deals" } as const)[e.key as "1" | "2" | "3"];
+      if (next) setTab(next);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Back to the list keeps its filters, search and page
+  const listQs = (() => {
+    const next = new URLSearchParams();
+    LIST_PARAMS.forEach((k) => { const v = sp.get(k); if (v) next.set(k, v); });
+    const qs = next.toString();
+    return qs ? `?${qs}` : "";
+  })();
+
+  const changed = () => { lead.reload(); notifyLeadsChanged(); };
+
+  if (lead.loading && !lead.data) {
+    return (
+      <div className="space-y-3 p-5" role="status" aria-label="Loading lead">
+        <Skeleton className="h-3 w-24" />
+        <div className="flex items-center gap-3"><Skeleton className="size-10 rounded-full" /><Skeleton className="h-5 w-48" /></div>
+        <Skeleton className="h-16 w-full" />
+        <Skeleton className="h-40 w-full" />
+      </div>
+    );
+  }
   if (lead.error || !lead.data) {
     return (
-      <div className="space-y-3 p-5 pb-16">
+      <div className="space-y-3 p-5">
         <Alert>{lead.status === 404 ? "This lead does not exist or you do not have access to it." : lead.error}</Alert>
-        <Link href="/leads" className="text-sm text-indigo-600 hover:underline">Back to leads</Link>
+        <Link href={`/leads${listQs}`} className="text-indigo-600 hover:underline">Leads</Link>
       </div>
     );
   }
   const l = lead.data;
   const archived = !!l.archivedAt;
+  const openDealValue = l.deals.filter((d) => d.stage !== "WON" && d.stage !== "LOST").reduce((s, d) => s + d.value, 0);
+  const pendingTasks = l.tasks.filter((t) => t.status === "PENDING").length;
 
-  async function toggleArchive() {
-    setBusy(true);
-    setActionError(null);
+  async function setStatus(status: LeadStatus) {
+    if (status === l.status) return;
     try {
-      await api(`/leads/${id}/${archived ? "restore" : "archive"}`, { method: "POST" });
-      setConfirming(false);
-      lead.reload();
+      await api(`/leads/${id}`, { method: "PATCH", body: { status } });
+      toast(`Status set to ${STATUS_LABEL[status]}`);
+      notifyTasksChanged(); // qualifying a lead can create a follow-up task
+      changed();
     } catch (e) {
-      setActionError(errText(e));
+      toast(errText(e), { duration: 7000 });
+    }
+  }
+
+  async function archive(restore: boolean) {
+    setBusy(true);
+    try {
+      await api(`/leads/${id}/${restore ? "restore" : "archive"}`, { method: "POST" });
       setConfirming(false);
+      toast(restore ? "Lead restored" : "Lead archived", restore ? undefined : { action: { label: "Undo", onClick: () => void archive(true) } });
+      changed();
+    } catch (e) {
+      setConfirming(false);
+      toast(errText(e), { duration: 7000 });
     } finally {
       setBusy(false);
     }
   }
 
-  return (
-    <div className="space-y-6 p-5 pb-16">
-      <PageHeader title="Leads" />
-      <Link href="/leads" className="inline-flex items-center gap-1.5 text-sm text-indigo-600 hover:underline"><Icon icon={faArrowLeft} className="text-xs" />All leads</Link>
+  const statusItems: MenuItem[] = (Object.keys(STATUS_LABEL) as LeadStatus[]).map((k) => ({
+    label: <><Dot color={STATUS_COLOR[k]} />{STATUS_LABEL[k]}</>,
+    checked: l.status === k,
+    onSelect: () => void setStatus(k),
+  }));
 
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-900">{l.name}</h1>
-          <div className="mt-2 flex flex-wrap gap-2">
-            <StatusBadge status={l.status} />
-            <PriorityBadge priority={l.priority} />
-            <Badge>{SOURCE_LABEL[l.source]}</Badge>
-            {archived && <Badge tone="yellow">Archived</Badge>}
+  const company = l.company ? <Link href={`/companies/${l.company.id}`} className="text-slate-700 hover:text-indigo-600 hover:underline">{l.company.name}</Link> : l.companyName;
+
+  return (
+    <div className="h-full overflow-auto min-[1100px]:grid min-[1100px]:grid-cols-[minmax(0,1fr)_290px] min-[1100px]:overflow-hidden">
+      <div id="lead-detail" tabIndex={-1} aria-label="Lead detail" className="min-w-0 px-5 pb-16 pt-4 outline-none min-[1100px]:overflow-auto">
+        <nav aria-label="Breadcrumb" className="mb-3 text-xs text-slate-500">
+          <Link href={`/leads${listQs}`} className="hover:text-slate-900 hover:underline">Leads</Link>
+          <span className="mx-1.5 text-slate-300" aria-hidden>/</span>
+          <span className="text-slate-900" aria-current="page">{l.name}</span>
+        </nav>
+
+        <div className="flex items-start gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-slate-100 text-sm font-semibold text-slate-700" aria-hidden>{initials(l.name)}</span>
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-xl font-semibold leading-tight text-slate-900">{l.name}</h1>
+            <p className="mt-0.5 flex items-center gap-2 text-slate-500">
+              <span className="truncate">{company}</span>
+              {archived && <Badge>Archived</Badge>}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Menu
+              side="bottom"
+              align="right"
+              items={statusItems}
+              trigger={
+                <button type="button" aria-label={`Status: ${STATUS_LABEL[l.status]}. Change`} className="press inline-flex h-7 items-center gap-[7px] rounded-md border border-slate-200 bg-white px-[9px] font-medium hover:bg-slate-100">
+                  <Dot color={STATUS_COLOR[l.status]} />{STATUS_LABEL[l.status]}<Icon icon={faChevronDown} className="text-[10px] text-slate-500" />
+                </button>
+              }
+            />
+            <Button variant="secondary" onClick={() => setEditing(true)}>Edit</Button>
+            {archived
+              ? <Button variant="secondary" disabled={busy} onClick={() => void archive(true)}>Restore</Button>
+              : <Button variant="secondary" onClick={() => setConfirming(true)}>Archive</Button>}
           </div>
         </div>
-        <div className="flex gap-2">
-          <Button variant="secondary" onClick={() => setEditing(true)} icon={faPen}>Edit</Button>
-          {archived ? (
-            <Button onClick={toggleArchive} disabled={busy} icon={faRotateLeft}>Restore</Button>
-          ) : (
-            <Button variant="danger" onClick={() => setConfirming(true)} icon={faBoxArchive}>Archive</Button>
+
+        <Facts>
+          <Fact label="Owner">{l.owner?.name ?? "Unassigned"}</Fact>
+          <Fact label="Open deal value">{openDealValue > 0 ? formatMoney(openDealValue) : undefined}</Fact>
+          <Fact label="Source">{SOURCE_LABEL[l.source]}</Fact>
+          <Fact label="Priority"><PriorityBadge priority={l.priority} /></Fact>
+          <Fact label="Updated">{formatRelative(l.updatedAt)}</Fact>
+          <Fact label="Created">{formatRelative(l.createdAt)}</Fact>
+        </Facts>
+
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pb-2.5 text-slate-700">
+          {l.email && <a href={`mailto:${l.email}`} className="inline-flex items-center gap-1.5 hover:text-indigo-600"><Icon icon={faEnvelope} className="text-slate-400" />{l.email}</a>}
+          {l.phone && <a href={`tel:${l.phone.replace(/\s/g, "")}`} className="inline-flex items-center gap-1.5 hover:text-indigo-600"><Icon icon={faPhone} className="text-slate-400" />{l.phone}</a>}
+          {l.contact && (
+            <span className="text-slate-500">Contact: <Link href={`/contacts/${l.contact.id}`} className="text-indigo-600 hover:underline">{l.contact.firstName} {l.contact.lastName}</Link></span>
           )}
+          {!l.email && !l.phone && !l.contact && <span className="text-slate-400">No contact details yet.</span>}
+        </div>
+        <div className="max-w-[65ch] pb-3 text-slate-700">
+          <div className="mb-0.5 text-[11.5px] text-slate-500">Notes</div>
+          {l.notes ? <p className="whitespace-pre-wrap">{l.notes}</p> : <span className="text-slate-400">No notes yet. Add some with Edit.</span>}
+        </div>
+
+        <Tabs<Tab>
+          aria-label="Lead sections"
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { value: "activity", label: "Activity", count: l.activities.length },
+            { value: "tasks", label: "Tasks", count: pendingTasks },
+            { value: "deals", label: "Deals", count: l.deals.length },
+          ]}
+          actions={
+            tab === "tasks" ? <Button size="sm" variant="secondary" icon={faPlus} onClick={() => setAddTask(true)}>Add task</Button>
+            : tab === "deals" ? (!archived && <Button size="sm" variant="secondary" icon={faPlus} onClick={() => setAddDeal(true)}>New deal</Button>)
+            : <span className="flex items-center gap-1 text-[11.5px] text-slate-400"><Kbd>1</Kbd><Kbd>2</Kbd><Kbd>3</Kbd> switch tab</span>
+          }
+        />
+        <div role="tabpanel">
+          {tab === "activity" && <ActivityFeed bare activities={l.activities} parent={{ leadId: l.id }} onAdded={changed} />}
+          {tab === "tasks" && <div className="mt-2"><TasksCard bare tasks={l.tasks} link={{ leadId: l.id }} onChanged={changed} addOpen={addTask} onAddOpenChange={setAddTask} /></div>}
+          {tab === "deals" && <div className="mt-2"><DealsCard bare deals={l.deals} leadId={l.id} canCreate={!archived} onChanged={changed} addOpen={addDeal} onAddOpenChange={setAddDeal} /></div>}
         </div>
       </div>
-      {actionError && <Alert>{actionError}</Alert>}
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
-          <Card title="Details" icon={faCircleInfo}>
-            <dl className="divide-y divide-slate-100">
-              <InfoRow label="Email" icon={faEnvelope}>{l.email && <a className="text-indigo-600 hover:underline" href={`mailto:${l.email}`}>{l.email}</a>}</InfoRow>
-              <InfoRow label="Phone" icon={faPhone}>{l.phone}</InfoRow>
-              <InfoRow label="Company" icon={faBuilding}>
-                {l.company ? <Link className="text-indigo-600 hover:underline" href={`/companies/${l.company.id}`}>{l.company.name}</Link> : l.companyName}
-              </InfoRow>
-              <InfoRow label="Contact" icon={faUser}>
-                {l.contact && <Link className="text-indigo-600 hover:underline" href={`/contacts/${l.contact.id}`}>{l.contact.firstName} {l.contact.lastName}</Link>}
-              </InfoRow>
-              <InfoRow label="Owner" icon={faUserTie}>{l.owner?.name ?? "Unassigned"}</InfoRow>
-              <InfoRow label="Created" icon={faCalendarDay}>{formatDate(l.createdAt)}</InfoRow>
-            </dl>
-            {l.notes && (
-              <div className="mt-3 border-t border-slate-100 pt-3">
-                <h3 className="text-xs font-semibold uppercase text-slate-500">Notes</h3>
-                <p className="mt-1 whitespace-pre-wrap text-sm text-slate-800">{l.notes}</p>
-              </div>
-            )}
-          </Card>
-
-          <DealsCard deals={l.deals} leadId={l.id} canCreate={!archived} onChanged={lead.reload} />
-          <TasksCard tasks={l.tasks} link={{ leadId: l.id }} onChanged={lead.reload} />
-          <ActivityFeed activities={l.activities} parent={{ leadId: l.id }} onAdded={lead.reload} />
-        </div>
-
-        <div>
-          <AiAssistantCard leadId={l.id} archived={archived} onActivitySaved={lead.reload} />
-        </div>
-      </div>
+      <aside aria-label="AI assistant" className="border-t border-slate-200 bg-app px-3.5 pb-16 pt-4 min-[1100px]:overflow-auto min-[1100px]:border-l min-[1100px]:border-t-0">
+        <AiAssistantCard leadId={l.id} archived={archived} onActivitySaved={changed} />
+      </aside>
 
       <Modal open={editing} title="Edit lead" widthClass="max-w-2xl" onClose={() => setEditing(false)}>
         <LeadForm
           lead={l}
           onCancel={() => setEditing(false)}
-          onSaved={() => { setEditing(false); lead.reload(); }}
+          onSaved={() => { setEditing(false); toast("Lead updated"); notifyTasksChanged(); changed(); }}
         />
       </Modal>
       <ConfirmDialog
         open={confirming}
-        title="Archive lead"
-        message={`Archive "${l.name}"? It will be hidden from the leads list, but you can restore it later${me.role === "ADMIN" ? "" : " from the archived view"}.`}
-        confirmLabel="Archive" confirmIcon={faBoxArchive}
+        title="Archive this lead?"
+        message={`${l.name} will be hidden from the leads list. You can bring it back with Show archived in Filters.`}
+        confirmLabel="Archive"
         busy={busy}
-        onConfirm={toggleArchive}
+        onConfirm={() => void archive(false)}
         onCancel={() => setConfirming(false)}
       />
     </div>
