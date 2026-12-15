@@ -168,11 +168,12 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 | Demo covering login, leads/contacts, deals, follow-up, dashboard, AI, automation | ✅ (script) | `docs/DEMO.md`. The recording itself is for the author to make. |
 | Understand and explain the code | ✅ | README "Design decisions" and the talking points in `docs/DEMO.md` |
 
-## Optional improvements (not done)
+## Optional improvements
 
 | Item | Status |
 |---|---|
-| Kanban board for deals | ➖ |
-| CSV import / export | ➖ |
+| Kanban board for deals | ✅ `GET /deals/board`, `DealsBoard.tsx` (drag & drop, keyboard, "Move to" select); e2e `kanban-export.e2e-spec.ts` |
+| CSV export | ✅ `/leads|deals|tasks|contacts|companies/export`, shared filter builders, formula-injection protection |
+| CSV import | ➖ not implemented (export only) |
 | Lead scoring | ➖ |
 | Dashboard charts (the dashboard uses cards, bars and tables) | ➖ |
