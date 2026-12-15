@@ -248,6 +248,20 @@ export interface DashboardSummary {
   reps: DashboardRep[];
 }
 
+// ---------- Dashboard trends (GET /api/dashboard/trends) ----------
+export interface TrendPoint {
+  start: string; // YYYY-MM-DD (first day inside the range)
+  end: string; // inclusive
+  newLeads: number;
+  wonCount: number;
+  wonValue: number;
+  lostCount: number;
+}
+export interface DashboardTrends {
+  bucket: "day" | "week" | "month";
+  points: TrendPoint[];
+}
+
 // ---------- Kanban board (GET /api/deals/board) ----------
 export interface BoardCard {
   id: string;

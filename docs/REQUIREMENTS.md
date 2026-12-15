@@ -178,4 +178,4 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 | In-app notifications | ✅ `NotificationsService` (written in the causing transaction), `/notifications` endpoints, `NotificationBell.tsx`; e2e `notifications.e2e-spec.ts`; no retention policy |
 | CSV import | ✅ `POST /leads|contacts|companies/import` (`{ csv, dryRun }`), `api/src/common/utils/csv-parse.ts` + `csv-import.ts`, row-level report, all-or-nothing commit; web `components/crm/ImportCsvButton.tsx` |
 | Lead scoring | ✅ computed on read, explained by factors (`lead-score.ts`, unit + `lead-score.e2e-spec.ts`); plus computed next follow-up and a follow-up filter |
-| Dashboard charts (the dashboard uses cards, bars and tables) | ➖ |
+| Sales trend charts | ✅ `GET /dashboard/trends` (`api/dashboard/trends.ts`), `web/components/charts/BarChart.tsx`; unit `trends.spec.ts`, e2e `dashboard.e2e-spec.ts` |

@@ -4141,6 +4141,86 @@
         ]
       }
     },
+    "/api/dashboard/trends": {
+      "get": {
+        "operationId": "DashboardController_trends",
+        "summary": "Sales trend per day/week/month bucket (new leads, won value, lost) for the same range and scoping as the summary.",
+        "parameters": [
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "Range start (YYYY-MM-DD, UTC). Default: 29 days before `to`",
+            "schema": {
+              "example": "2025-06-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Range end, inclusive through end of day (YYYY-MM-DD, UTC). Default: today",
+            "schema": {
+              "example": "2025-06-30",
+              "type": "string"
+            }
+          },
+          {
+            "name": "ownerId",
+            "required": false,
+            "in": "query",
+            "description": "Admin only: show one rep's numbers. Ignored (forced to yourself) for sales reps",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardTrendsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed (unknown/invalid fields, bad id, bad query)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, token invalid/expired, or user deactivated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "dashboard"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "access_token": []
+          }
+        ]
+      }
+    },
     "/api/ai/leads/{id}/summary": {
       "post": {
         "operationId": "AiController_summary",
@@ -5287,6 +5367,70 @@
           "deals",
           "tasks",
           "reps"
+        ]
+      },
+      "TrendPointDto": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "example": "2025-06-02",
+            "description": "First day of the bucket inside the range (YYYY-MM-DD, UTC)"
+          },
+          "end": {
+            "type": "string",
+            "example": "2025-06-08",
+            "description": "Last day of the bucket inside the range, inclusive"
+          },
+          "newLeads": {
+            "type": "number",
+            "description": "Leads created (createdAt) in the bucket, archived excluded"
+          },
+          "wonCount": {
+            "type": "number",
+            "description": "Deals WON with closedAt in the bucket"
+          },
+          "wonValue": {
+            "type": "number",
+            "description": "Value of those deals"
+          },
+          "lostCount": {
+            "type": "number",
+            "description": "Deals LOST with closedAt in the bucket"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "newLeads",
+          "wonCount",
+          "wonValue",
+          "lostCount"
+        ]
+      },
+      "DashboardTrendsDto": {
+        "type": "object",
+        "properties": {
+          "bucket": {
+            "type": "string",
+            "enum": [
+              "day",
+              "week",
+              "month"
+            ],
+            "description": "day when the range is <= 31 days, ISO week (Monday, UTC) when <= 26 weeks, else month"
+          },
+          "points": {
+            "description": "Every bucket of the range in order, zero-filled",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrendPointDto"
+            }
+          }
+        },
+        "required": [
+          "bucket",
+          "points"
         ]
       },
       "EmailDraftDto": {

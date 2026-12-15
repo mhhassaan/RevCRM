@@ -24,6 +24,7 @@ Built as an internship project: NestJS + Prisma + PostgreSQL API, Next.js web ap
 - **Lead scoring:** every lead has a 0-100 score (Hot / Warm / Cold) with a plain-sentence explanation (each factor and its points) built only from CRM data: status, priority, source, recent activity, open deals and overdue tasks. No AI, nothing stored. Shown as a dot and number in the Leads list and as a factor list on the lead detail. Leads also show a computed **next follow-up** (earliest pending task) and can be filtered by follow-up (overdue / due this week / none); the CSV export has a Next follow-up column.
 - **Tasks & activities:** tasks with due dates (Upcoming / Overdue / All tabs, complete/cancel/reopen), notes/calls/emails/meetings logged on leads and deals.
 - **Dashboard:** date-range filter (presets or custom), new leads, won value/count, win rate, lead status breakdown, open pipeline by stage, pending/overdue tasks, recent activity feed, per-rep table; admin sees everything, a rep sees only their own numbers.
+- **Sales trend charts:** the dashboard has two hand-written SVG bar charts, Won revenue and New leads, bucketed per day (range up to 31 days), ISO week (up to 26 weeks) or month, following the date range and the rep filter. `GET /api/dashboard/trends` uses the same range parsing, UTC days and role scoping as the summary; the sum of the won bars equals "Won in range". Hover or use the arrow keys for exact values; a hidden table gives screen readers every bucket.
 - **Interface:** collapsible sidebar (button or `[`), list and detail side by side for leads, deals, contacts and companies (J/K to move, Enter to open, `/` to search), and a Ctrl/Cmd+K command palette to find any record, create one or jump to a page. Filters and pagination live in the URL, so reloads and shared links keep them.
 - **AI assistant:** lead summary with suggested follow-ups, and an editable email draft (purpose/tone/instructions). Nothing is sent and no CRM record is changed by AI.
 - **Automation:** lead becomes *Qualified* -> follow-up task due in 2 days, created once per lead, atomically and safe against duplicate/concurrent requests.
@@ -335,11 +336,13 @@ List endpoints return `{ "data": [...], "meta": { "page", "pageSize", "total", "
 
 **Notifications.** `NotificationsService` writes each notification with the caller's transaction client, in the same transaction as the change that causes it, so a rolled-back change leaves nothing behind and the automation notifies only when its idempotency row was actually inserted (one per run). Links are nullable FKs (`leadId`/`dealId`/`taskId`) with cascade, so they keep referential integrity; records are archived, never deleted, so links do not dangle. A lead notification fires when the owner changes (not on every edit). Polling instead of websockets keeps the API stateless. There is no retention policy: read notifications stay forever (a cleanup job for old read rows would be the next step).
 
+**Trend charts.** Buckets are computed in PostgreSQL (`date_trunc` on the UTC timestamps, two parameterised `$queryRaw` queries for the whole range), then merged into a zero-filled list so every bucket exists. Edge buckets are clipped to the selected range, and ranges needing more than 400 buckets are rejected. No chart library: two small SVG components keep the bundle small and match the UI.
+
 **Money.** Deal values are `Decimal(12,2)` in PostgreSQL (no floating-point rounding errors) with a `CHECK (value >= 0)`; the API converts them to numbers for JSON.
 
 ## Optional features not implemented
 
-Dashboard charts were out of scope (the dashboard uses cards, bars and tables).
+More automation rules (only Lead to Qualified creates a follow-up task today) are not implemented yet.
 
 ## Troubleshooting
 
