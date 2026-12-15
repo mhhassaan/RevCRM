@@ -32,7 +32,7 @@ export function RelatedDeals({ deals }: { deals: DealSummary[] }) {
         <ul className="divide-y divide-slate-100">
           {deals.map((d) => (
             <li key={d.id} className="flex items-center justify-between py-2 text-sm">
-              <span className="text-slate-900">{d.title}</span>
+              <Link href={`/deals/${d.id}`} className={linkCls}>{d.title}</Link>
               <span className="flex items-center gap-3"><span className="text-slate-600">{formatMoney(d.value)}</span><StageBadge stage={d.stage} /></span>
             </li>
           ))}
