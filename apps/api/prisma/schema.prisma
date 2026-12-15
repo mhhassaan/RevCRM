@@ -1,6 +1,8 @@
 // Full CRM data model (see docs/PLAN.md). Raw CHECK constraints live in a migration.
 generator client {
   provider = "prisma-client-js"
+  // Load relations with one JOINed query instead of one sequential query per relation (big win on high-latency DBs)
+  previewFeatures = ["relationJoins"]
 }
 
 datasource db {
