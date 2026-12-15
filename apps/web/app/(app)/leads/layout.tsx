@@ -2,13 +2,14 @@
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useCurrentUser } from "@/components/AppShell";
+import { ImportCsvButton } from "@/components/crm/ImportCsvButton";
 import { ExportCsvButton } from "@/components/crm/ExportCsvButton";
 import { LeadForm } from "@/components/crm/LeadForm";
 import { PageHeader } from "@/components/PageHeader";
 import { Alert, Button, Dot, Icon, Kbd, Modal, Pagination, Popover, Segmented, Select, SkeletonRows, useToast } from "@/components/ui";
 import { BAND_COLOR, BAND_LABEL, FOLLOW_UP_LABEL, formatFollowUp, PRIORITY_LABEL, SOURCE_LABEL, STATUS_COLOR, STATUS_LABEL, toOptions } from "@/lib/format";
 import { useApi, useOnNewParam, useUrlState } from "@/lib/hooks";
-import { onLeadsChanged } from "@/lib/leads";
+import { notifyLeadsChanged, onLeadsChanged } from "@/lib/leads";
 import type { LeadListItem, Paginated, UserOption } from "@/lib/types";
 import { faChevronDown, faFilter, faMagnifyingGlass, faPlus, faXmark } from "@fortawesome/free-solid-svg-icons";
 
@@ -139,6 +140,7 @@ function LeadsShell({ children }: { children: ReactNode }) {
     <div className="flex h-full min-h-0">
       <PageHeader title="Leads" actions={<>
         <ExportCsvButton path="/leads/export" query={exportQuery} />
+        <ImportCsvButton entity="leads" noun="lead" onImported={() => { notifyLeadsChanged(); }} />
         <Button icon={faPlus} onClick={() => setShowCreate(true)}>New lead</Button>
       </>} />
 

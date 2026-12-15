@@ -19,7 +19,8 @@ Built as an internship project: NestJS + Prisma + PostgreSQL API, Next.js web ap
 - **Companies & contacts:** shared directory with search and pagination, links between leads, contacts and companies; reps edit only what they created.
 - **Deals:** linked to a lead, value in money, stage pipeline (New opportunity, In discussion, Proposal, Negotiation, Won, Lost) with a stage stepper, stage-change note, full stage history and `closedAt` handling.
 - **Kanban board:** the Deals page has a Table / Board toggle (`?view=board`). One column per stage with count and total value; drag a card to another column (mouse or keyboard, Shift+Left/Right) or use the card's "Move to" menu. Dropping on Won / Lost asks for confirmation with an optional note. Open columns show the 50 most recently updated deals, Won / Lost only deals closed in the last 90 days (20 cards).
-- **CSV export:** an "Export CSV" button on Leads, Deals (table view), Tasks, Contacts and Companies downloads exactly the rows the current filters show (max 5,000). **Import is not implemented** (export only).
+- **CSV export:** an "Export CSV" button on Leads, Deals (table view), Tasks, Contacts and Companies downloads exactly the rows the current filters show (max 5,000).
+- **CSV import:** an "Import CSV" button next to the New button on Leads, Contacts and Companies. Pick or drop a `.csv` (or download the template); a dry run reports `N rows ready` or the problems per row and column (Row, Column, Problem), warnings for ignored columns and a preview. "Import N rows" is enabled only when there are no errors and writes everything in one transaction (all or nothing). Files exported by the app import back unchanged. Limits: 1,000 rows, 1 MB. API: `POST /api/{leads,contacts,companies}/import` with `{ csv, dryRun }`.
 - **Lead scoring:** every lead has a 0-100 score (Hot / Warm / Cold) with a plain-sentence explanation (each factor and its points) built only from CRM data: status, priority, source, recent activity, open deals and overdue tasks. No AI, nothing stored. Shown as a dot and number in the Leads list and as a factor list on the lead detail. Leads also show a computed **next follow-up** (earliest pending task) and can be filtered by follow-up (overdue / due this week / none); the CSV export has a Next follow-up column.
 - **Tasks & activities:** tasks with due dates (Upcoming / Overdue / All tabs, complete/cancel/reopen), notes/calls/emails/meetings logged on leads and deals.
 - **Dashboard:** date-range filter (presets or custom), new leads, won value/count, win rate, lead status breakdown, open pipeline by stage, pending/overdue tasks, recent activity feed, per-rep table; admin sees everything, a rep sees only their own numbers.
@@ -229,7 +230,7 @@ npm run test:e2e      # end-to-end tests: 7 suites, 110 tests, need PostgreSQL (
 - Deal stage rules: allowed transitions, `closedAt` set / cleared.
 - Dashboard: UTC date-range resolution, inclusive `to`, validation.
 - AI: prompt context building (fields included, newest activities, truncation, "unknown" for missing data, **never email/phone**), response parsing/validation, DeepSeek provider with mocked `fetch` (missing key -> 503, timeout -> 504, non-2xx and garbage -> 502).
-- CSV util (RFC 4180 quoting, injection prefix, BOM/CRLF, row cap) and the pure board assembly.
+- CSV util (RFC 4180 quoting, injection prefix, BOM/CRLF, row cap), the CSV parser and import normalisation (headers, aliases, enums, formula guard, row limits) and the pure board assembly.
 - Automation: transition detection (only into Qualified), assignee choice, duplicate event creates nothing.
 
 **End-to-end tests** (full Nest app + Supertest + real PostgreSQL):
@@ -258,9 +259,9 @@ No test calls the real DeepSeek API. The web app has no automated tests; it is v
 |---|---|
 | auth | `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` |
 | users (admin) | `GET/POST /users`, `PATCH /users/:id`, `PATCH /users/:id/status`, `GET /users/options` (any user) |
-| leads | `GET/POST /leads`, `GET /leads/export` (CSV), `GET/PATCH /leads/:id`, `POST /leads/:id/archive`, `/restore` |
-| companies | `GET/POST /companies`, `GET /companies/export` (CSV), `GET/PATCH /companies/:id`, `POST .../archive`, `/restore` |
-| contacts | `GET/POST /contacts`, `GET /contacts/export` (CSV), `GET/PATCH /contacts/:id`, `POST .../archive`, `/restore` |
+| leads | `GET/POST /leads`, `GET /leads/export` (CSV), `POST /leads/import`, `GET/PATCH /leads/:id`, `POST /leads/:id/archive`, `/restore` |
+| companies | `GET/POST /companies`, `GET /companies/export` (CSV), `POST /companies/import`, `GET/PATCH /companies/:id`, `POST .../archive`, `/restore` |
+| contacts | `GET/POST /contacts`, `GET /contacts/export` (CSV), `POST /contacts/import`, `GET/PATCH /contacts/:id`, `POST .../archive`, `/restore` |
 | deals | `GET/POST /deals`, `GET /deals/board` (Kanban), `GET /deals/export` (CSV), `GET/PATCH /deals/:id`, `PATCH /deals/:id/stage`, `POST .../archive`, `/restore` |
 | tasks | `GET/POST /tasks`, `GET /tasks/export` (CSV), `PATCH /tasks/:id` |
 | activities | `GET/POST /activities` |
@@ -318,6 +319,8 @@ List endpoints return `{ "data": [...], "meta": { "page", "pageSize", "total", "
 
 **Kanban board reuses the stage endpoint.** `GET /deals/board` is read-only (one `groupBy` for counts/values plus one `findMany` per column, sent in parallel). Moving a card calls the existing `PATCH /deals/:id/stage`, so stage history, `closedAt` and the note activity stay in one transaction in one place; the board only updates the UI optimistically and rolls back (with an error message) if the API refuses. Won / Lost columns cover only the last 90 days so the board stays about the current pipeline; their count and value describe exactly that window, and open columns count every open deal even when only 50 cards are shown.
 
+**CSV import: same rules as the forms, all or nothing.** Each row is turned into the create DTO (`CreateLeadDto` / `CreateContactDto` / `CreateCompanyDto`) and validated with class-validator, so the import and the forms cannot disagree; errors are reported per spreadsheet row (header = row 1) and column. Headers are case-insensitive, accept the export's headers plus a few aliases, unknown columns only warn, and the export-only columns (Created, Archived, Contacts) are ignored (rows come in as active records). Values accept labels or enum codes (`Social media` / `SOCIAL_MEDIA`) and the export's leading `'` formula guard is removed. Leads: `Company` links an existing company by name (case-insensitive), otherwise stays free text; `Owner` is an email or name, empty means the importer, only admins can assign others or leave a lead `Unassigned`. Contacts need an existing company; duplicate emails (leads, contacts) or names (companies, also against existing ones) in the file are row errors. Commit re-validates, then writes in one transaction; leads go through the same `createInTx` as `POST /leads`, so Qualified rows get their follow-up task exactly once. The text is sent as JSON, so the three import routes get a 2 MB body limit (everything else keeps Nest's 100 kb); the 1 MB text and 1,000 row limits are enforced with a 400. Money columns are not handled because none of these entities has one. A failed commit returns 400 with the report in a `report` field of the error body.
+
 **CSV export: shared filters, safe cells.** Each list service builds its Prisma `where` (ownership scope included) and `orderBy` in one method used by both the list and the export, so a file can never contain rows the list would not show (a rep exports only what they can see). Files are UTF-8 with BOM (Excel), CRLF lines, RFC 4180 quoting, readable labels, ISO dates and money with 2 decimals, capped at 5,000 rows (`X-Export-Truncated: true` when cut). Text cells starting with `=`, `+`, `-`, `@`, tab or CR get a leading `'` (OWASP CSV-injection guidance), because lead names, notes and similar fields are user-entered and would otherwise run as formulas in Excel; numbers are untouched. Side effect: a phone like `+1555...` is exported as `'+1555...`.
 
 **Dashboard metrics.** Two kinds of numbers: *range-based* (new leads, won value/count, lost count, win rate, completed tasks use the selected dates) and *snapshots* (lead status counts, open pipeline, pending/overdue tasks describe "now" and ignore the range), because "what is in the pipeline" is only meaningful today while "what did we win" is about a period. Dates are UTC days with `to` inclusive. Everything is computed with database aggregates (`count`, `groupBy`, `aggregate`), never by loading rows into Node; archived leads/deals are excluded.
@@ -336,7 +339,7 @@ List endpoints return `{ "data": [...], "meta": { "page", "pageSize", "total", "
 
 ## Optional features not implemented
 
-CSV **import** (export is done) and dashboard charts were out of scope (the dashboard uses cards, bars and tables).
+Dashboard charts were out of scope (the dashboard uses cards, bars and tables).
 
 ## Troubleshooting
 

@@ -176,6 +176,6 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 | Kanban board for deals | ✅ `GET /deals/board`, `DealsBoard.tsx` (drag & drop, keyboard, "Move to" menu); e2e `kanban-export.e2e-spec.ts` |
 | CSV export | ✅ `/leads|deals|tasks|contacts|companies/export`, shared filter builders, formula-injection protection |
 | In-app notifications | ✅ `NotificationsService` (written in the causing transaction), `/notifications` endpoints, `NotificationBell.tsx`; e2e `notifications.e2e-spec.ts`; no retention policy |
-| CSV import | ➖ not implemented (export only) |
+| CSV import | ✅ `POST /leads|contacts|companies/import` (`{ csv, dryRun }`), `api/src/common/utils/csv-parse.ts` + `csv-import.ts`, row-level report, all-or-nothing commit; web `components/crm/ImportCsvButton.tsx` |
 | Lead scoring | ✅ computed on read, explained by factors (`lead-score.ts`, unit + `lead-score.e2e-spec.ts`); plus computed next follow-up and a follow-up filter |
 | Dashboard charts (the dashboard uses cards, bars and tables) | ➖ |

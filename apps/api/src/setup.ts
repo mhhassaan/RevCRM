@@ -3,6 +3,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
+import { json, NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 
@@ -18,6 +19,13 @@ export function configureApp(app: INestApplication) {
   // the API is directly reachable, clients could then spoof X-Forwarded-For to dodge the limits.
   const trustProxy = Number(config.get('TRUST_PROXY'));
   if (trustProxy > 0) (app as NestExpressApplication).set('trust proxy', trustProxy);
+  // CSV import posts the file as JSON text (max 1 MB + JSON escaping). Nest's default 100 kb body limit
+  // stays for every other route; these parsers run first on the import paths only and mark the body
+  // as parsed, so the default parser skips them.
+  // (Wrapped in an arrow function on purpose: Nest skips its default parser when it finds a middleware
+  // named "jsonParser" already registered, which would leave every other route without a body parser.)
+  const importJson = json({ limit: '2mb' });
+  app.use(['/api/leads/import', '/api/contacts/import', '/api/companies/import'], (req: Request, res: Response, next: NextFunction) => importJson(req, res, next));
   app.use(cookieParser());
   app.enableCors({ origin: config.get('WEB_ORIGIN') ?? 'http://localhost:3000', credentials: true });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
