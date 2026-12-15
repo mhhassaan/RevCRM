@@ -180,4 +180,74 @@ describe('Dashboard (e2e)', () => {
       await get(qs, admin).expect(400);
     }
   });
+  describe('GET /dashboard/trends', () => {
+    const trends = (qs: string, who: Who) => http().get(`/api/dashboard/trends${qs}`).set('Cookie', who.cookie);
+    const sum = (points: any[], k: string) => points.reduce((a, p) => a + p[k], 0);
+
+    it('requires authentication', async () => {
+      await http().get('/api/dashboard/trends').expect(401);
+    });
+
+    it('default range: 30 daily buckets, zero-filled, in order', async () => {
+      const { body } = await trends('', admin).expect(200);
+      expect(body.bucket).toBe('day');
+      expect(body.points).toHaveLength(30);
+      expect(body.points[0]).toMatchObject({ start: day(29), end: day(29) });
+      expect(body.points[29]).toMatchObject({ start: day(0), end: day(0) });
+      const at = (d: number) => body.points.find((p: any) => p.start === day(d));
+      expect(at(5)).toMatchObject({ wonCount: 1, wonValue: 4000, lostCount: 0 });
+      expect(at(10)).toMatchObject({ wonCount: 1, wonValue: 250.25 });
+      expect(at(3)).toMatchObject({ wonCount: 0, wonValue: 0, lostCount: 1 });
+      expect(at(20)).toEqual({ start: day(20), end: day(20), newLeads: 0, wonCount: 0, wonValue: 0, lostCount: 0 });
+      expect(at(0).newLeads).toBe(5); // 5 non-archived leads created now (incl. the unowned one)
+    });
+
+    it('totals match the dashboard summary for the same filters', async () => {
+      for (const qs of ['', `?from=${day(120)}&to=${day(0)}`, `?from=${day(400)}&to=${day(0)}`, `?ownerId=${repB.id}`, `?from=${day(4)}&to=${day(0)}`]) {
+        const s = (await get(qs, admin).expect(200)).body;
+        const t = (await trends(qs, admin).expect(200)).body;
+        expect(sum(t.points, 'wonValue')).toBeCloseTo(s.deals.wonValue, 2);
+        expect(sum(t.points, 'wonCount')).toBe(s.deals.wonCount);
+        expect(sum(t.points, 'lostCount')).toBe(s.deals.lostCount);
+        expect(sum(t.points, 'newLeads')).toBe(s.leads.newInRange);
+      }
+    });
+
+    it('uses weekly buckets for a 90 day range and monthly beyond 26 weeks', async () => {
+      const week = (await trends(`?from=${day(89)}&to=${day(0)}`, admin).expect(200)).body;
+      expect(week.bucket).toBe('week');
+      expect(week.points.length).toBeGreaterThanOrEqual(13);
+      expect(week.points.length).toBeLessThanOrEqual(14);
+      expect(week.points[0].start).toBe(day(89));
+      expect(week.points.at(-1).end).toBe(day(0));
+      const month = (await trends(`?from=${day(400)}&to=${day(0)}`, admin).expect(200)).body;
+      expect(month.bucket).toBe('month');
+      expect(month.points.length).toBeGreaterThanOrEqual(13);
+      expect(sum(month.points, 'wonValue')).toBeCloseTo(4950.25, 2);
+    });
+
+    it('admin can filter by rep; unknown rep is 400', async () => {
+      const { body } = await trends(`?ownerId=${repB.id}`, admin).expect(200);
+      expect(sum(body.points, 'wonValue')).toBe(250.25);
+      expect(sum(body.points, 'newLeads')).toBe(1);
+      await trends('?ownerId=00000000-0000-4000-8000-000000000000', admin).expect(400);
+      await trends('?ownerId=not-a-uuid', admin).expect(400);
+    });
+
+    it('rep sees only their own numbers; a foreign ownerId is ignored', async () => {
+      for (const qs of ['', `?ownerId=${repB.id}`]) {
+        const { body } = await trends(qs, repA).expect(200);
+        expect(sum(body.points, 'wonValue')).toBe(4000);
+        expect(sum(body.points, 'wonCount')).toBe(1);
+        expect(sum(body.points, 'lostCount')).toBe(1);
+        expect(sum(body.points, 'newLeads')).toBe(3); // archived lead excluded
+      }
+    });
+
+    it('validates dates like the summary', async () => {
+      for (const qs of ['?from=nope', '?to=2025-02-30', '?from=2025-6-1', `?from=${day(0)}&to=${day(5)}`, '?from=1900-01-01']) {
+        await trends(qs, admin).expect(400);
+      }
+    });
+  });
 });

@@ -5,6 +5,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { DateRange, resolveDateRange } from './date-range';
 import { DashboardQueryDto } from './dto/dashboard-query.dto';
 import { DashboardSummaryDto, RepSummaryDto } from './dto/dashboard-summary.dto';
+import { DashboardTrendsDto } from './dto/dashboard-trends.dto';
+import { buildBuckets } from './trends';
 
 /*
  * Which numbers depend on the selected date range?
@@ -54,6 +56,52 @@ export class DashboardService {
       scope: !isAdmin ? 'personal' : ownerId ? 'owner' : 'all',
       ownerId: ownerId ?? null,
       leads, deals, tasks, reps,
+    };
+  }
+
+  /**
+   * Sales trend: the same range, scoping and archived rules as summary(), bucketed by day/week/month.
+   * Two raw queries (leads by createdAt; won + lost deals by closedAt), grouped with date_trunc on the
+   * UTC timestamps, then merged into a zero-filled list of buckets. Sum of wonValue == summary().deals.wonValue.
+   */
+  async trends(q: DashboardQueryDto, user: AuthUser): Promise<DashboardTrendsDto> {
+    const range = resolveDateRange(q.from, q.to);
+    const { bucket, slots } = buildBuckets(range);
+    const isAdmin = user.role === Role.ADMIN;
+    const ownerId = isAdmin ? q.ownerId : user.id;
+    if (isAdmin && ownerId && !(await this.prisma.user.findUnique({ where: { id: ownerId } }))) {
+      throw new BadRequestException('User not found');
+    }
+    const owner = ownerId ? Prisma.sql`AND "ownerId" = ${ownerId}::uuid` : Prisma.empty;
+
+    const [leadRows, dealRows] = await Promise.all([
+      this.prisma.$queryRaw<{ bucket: string; n: number }[]>`
+        SELECT to_char(date_trunc(${bucket}, "createdAt"), 'YYYY-MM-DD') AS bucket, COUNT(*)::int AS n
+        FROM "Lead"
+        WHERE "archivedAt" IS NULL ${owner}
+          AND "createdAt" >= ${range.start} AND "createdAt" < ${range.endExclusive}
+        GROUP BY 1`,
+      this.prisma.$queryRaw<{ bucket: string; won: number; value: string; lost: number }[]>`
+        SELECT to_char(date_trunc(${bucket}, "closedAt"), 'YYYY-MM-DD') AS bucket,
+               COUNT(*) FILTER (WHERE "stage" = 'WON')::int AS won,
+               COALESCE(SUM("value") FILTER (WHERE "stage" = 'WON'), 0)::text AS value,
+               COUNT(*) FILTER (WHERE "stage" = 'LOST')::int AS lost
+        FROM "Deal"
+        WHERE "archivedAt" IS NULL ${owner} AND "stage" IN ('WON', 'LOST')
+          AND "closedAt" >= ${range.start} AND "closedAt" < ${range.endExclusive}
+        GROUP BY 1`,
+    ]);
+    const leads = new Map(leadRows.map((r) => [r.bucket, r.n]));
+    const deals = new Map(dealRows.map((r) => [r.bucket, r]));
+    return {
+      bucket,
+      points: slots.map((s) => ({
+        start: s.start, end: s.end,
+        newLeads: leads.get(s.key) ?? 0,
+        wonCount: deals.get(s.key)?.won ?? 0,
+        wonValue: money(Number(deals.get(s.key)?.value ?? 0)),
+        lostCount: deals.get(s.key)?.lost ?? 0,
+      })),
     };
   }
 

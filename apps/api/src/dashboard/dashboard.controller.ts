@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiCookieAuth, ApiOkResponse, ApiOperation, ApiTags } fr
 import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
 import { DashboardService } from './dashboard.service';
 import { DashboardQueryDto } from './dto/dashboard-query.dto';
+import { DashboardTrendsDto } from './dto/dashboard-trends.dto';
 import { DashboardSummaryDto } from './dto/dashboard-summary.dto';
 import { ApiErrors } from '../common/dto/error-response.dto';
 
@@ -20,5 +21,14 @@ export class DashboardController {
   @ApiOkResponse({ type: DashboardSummaryDto })
   summary(@Query() q: DashboardQueryDto, @CurrentUser() user: AuthUser) {
     return this.dashboard.summary(q, user);
+  }
+
+  @Get('trends')
+  @ApiOperation({
+    summary: 'Sales trend per day/week/month bucket (new leads, won value, lost) for the same range and scoping as the summary.',
+  })
+  @ApiOkResponse({ type: DashboardTrendsDto })
+  trends(@Query() q: DashboardQueryDto, @CurrentUser() user: AuthUser) {
+    return this.dashboard.trends(q, user);
   }
 }
