@@ -7,6 +7,9 @@ import { assertCanModify, ownerScope } from '../common/utils/ownership';
 import { withNumericValue } from '../common/utils/decimal';
 import { capRows, CsvExport, EXPORT_FETCH_ROWS, isoDate } from '../common/utils/csv-export';
 import { CsvColumn, toCsv } from '../common/utils/csv';
+import {
+  ImportColumn, ImportCsvDto, foldName, ImportOutcome, ImportRecord, RowResult, runCsvImport, validateWithDto,
+} from '../common/utils/csv-import';
 import { CreateContactDto, UpdateContactDto } from './dto/create-contact.dto';
 import { ExportContactsDto } from './dto/export-contacts.dto';
 import { ListContactsDto } from './dto/list-contacts.dto';
@@ -23,6 +26,18 @@ const CONTACT_CSV_COLUMNS: CsvColumn<ContactExportRow>[] = [
   { header: 'Archived', value: (c) => (c.archivedAt ? 'Yes' : 'No') },
   { header: 'Created', value: (c) => isoDate(c.createdAt) },
 ];
+
+const CONTACT_IMPORT_COLUMNS: ImportColumn[] = [
+  { key: 'firstName', header: 'First name', required: true, aliases: ['Firstname', 'First', 'Given name'] },
+  { key: 'lastName', header: 'Last name', required: true, aliases: ['Lastname', 'Last', 'Surname', 'Family name'] },
+  { key: 'email', header: 'Email', aliases: ['E-mail', 'Email address'] },
+  { key: 'phone', header: 'Phone', aliases: ['Telephone', 'Mobile', 'Phone number'] },
+  { key: 'jobTitle', header: 'Job title', aliases: ['Title', 'Position', 'Role'] },
+  { key: 'company', header: 'Company', aliases: ['Company name', 'Organization', 'Organisation'] },
+  { key: 'archived', header: 'Archived', ignored: true },
+  { key: 'created', header: 'Created', ignored: true },
+];
+const CONTACT_PREVIEW_COLUMNS = ['First name', 'Last name', 'Email', 'Phone', 'Job title', 'Company'];
 
 @Injectable()
 export class ContactsService {
@@ -72,6 +87,61 @@ export class ContactsService {
     });
     const { rows, truncated } = capRows(found);
     return { csv: toCsv(CONTACT_CSV_COLUMNS, rows), truncated };
+  }
+
+  /**
+   * Validate (dryRun) or import a CSV of contacts. Rows use the CreateContactDto rules; Company must
+   * be an existing company. All-or-nothing in one transaction; the importer becomes createdBy.
+   */
+  async importCsv(dto: ImportCsvDto, user: AuthUser): Promise<ImportOutcome> {
+    type Row = CreateContactDto;
+    return runCsvImport<Row>({
+      dto,
+      columns: CONTACT_IMPORT_COLUMNS,
+      previewColumns: CONTACT_PREVIEW_COLUMNS,
+      noun: 'contact',
+      rows: (records) => this.checkRows(records),
+      commit: async (rows) => {
+        await this.prisma.contact.createMany({ data: rows.map((r) => ({ ...r, createdById: user.id })) });
+      },
+    });
+  }
+
+  private async checkRows(records: ImportRecord[]): Promise<RowResult<CreateContactDto>[]> {
+    const companies = await this.prisma.company.findMany({ where: { archivedAt: null }, select: { id: true, name: true } });
+    const byName = new Map(companies.map((c) => [foldName(c.name), c]));
+    const seenEmail = new Map<string, number>();
+    return records.map((rec) => {
+      const c = rec.cells;
+      const errors: RowResult<unknown>['errors'] = [];
+      const company = c.company ? byName.get(foldName(c.company)) : undefined;
+      if (c.company && !company) {
+        errors.push({ column: 'Company', message: `Company "${c.company}" does not exist. Create it first or import companies before contacts.` });
+      }
+      const { dto, errors: dtoErrors } = validateWithDto(
+        CreateContactDto,
+        {
+          firstName: c.firstName, lastName: c.lastName, email: c.email || undefined, phone: c.phone || undefined,
+          jobTitle: c.jobTitle || undefined, companyId: company?.id,
+        },
+        { firstName: 'First name', lastName: 'Last name', email: 'Email', phone: 'Phone', jobTitle: 'Job title' },
+      );
+      errors.push(...dtoErrors);
+      if (dto.email) {
+        const first = seenEmail.get(dto.email);
+        if (first) errors.push({ column: 'Email', message: `Duplicate email: ${dto.email} is already used in row ${first}.` });
+        else seenEmail.set(dto.email, rec.row);
+      }
+      return {
+        row: rec.row,
+        errors,
+        data: dto,
+        values: {
+          'First name': dto.firstName ?? '', 'Last name': dto.lastName ?? '', Email: dto.email ?? '', Phone: dto.phone ?? '',
+          'Job title': dto.jobTitle ?? '', Company: company?.name ?? c.company ?? '',
+        },
+      };
+    });
   }
 
   async get(id: string, user: AuthUser) {

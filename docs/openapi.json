@@ -1021,6 +1021,60 @@
         ]
       }
     },
+    "/api/leads/import": {
+      "post": {
+        "operationId": "LeadsController_importCsv",
+        "summary": "Validate or import leads from CSV text",
+        "description": "Validate (dryRun: true) or import (dryRun: false) a CSV file sent as text. Columns are the ones the export writes (headers are case-insensitive; aliases accepted). All-or-nothing: with dryRun false, any row error means 400 and nothing is written. Max 1,000 rows and 1 MB. Row numbers are spreadsheet rows (header = 1).",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportCsvDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{ total, valid, imported, errors, warnings, columns, preview }"
+          },
+          "400": {
+            "description": "Validation failed (unknown/invalid fields, bad id, bad query)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, token invalid/expired, or user deactivated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "leads"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "access_token": []
+          }
+        ]
+      }
+    },
     "/api/leads/{id}/archive": {
       "post": {
         "operationId": "LeadsController_archive",
@@ -1523,6 +1577,60 @@
           },
           "404": {
             "description": "Not found (also returned for records owned by someone else)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "companies"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "access_token": []
+          }
+        ]
+      }
+    },
+    "/api/companies/import": {
+      "post": {
+        "operationId": "CompaniesController_importCsv",
+        "summary": "Validate or import companies from CSV text",
+        "description": "Validate (dryRun: true) or import (dryRun: false) a CSV file sent as text. Columns are the ones the export writes (headers are case-insensitive; aliases accepted). All-or-nothing: with dryRun false, any row error means 400 and nothing is written. Max 1,000 rows and 1 MB. Row numbers are spreadsheet rows (header = 1).",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportCsvDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{ total, valid, imported, errors, warnings, columns, preview }"
+          },
+          "400": {
+            "description": "Validation failed (unknown/invalid fields, bad id, bad query)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, token invalid/expired, or user deactivated",
             "content": {
               "application/json": {
                 "schema": {
@@ -2085,6 +2193,60 @@
           },
           "404": {
             "description": "Not found (also returned for records owned by someone else)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "contacts"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "access_token": []
+          }
+        ]
+      }
+    },
+    "/api/contacts/import": {
+      "post": {
+        "operationId": "ContactsController_importCsv",
+        "summary": "Validate or import contacts from CSV text",
+        "description": "Validate (dryRun: true) or import (dryRun: false) a CSV file sent as text. Columns are the ones the export writes (headers are case-insensitive; aliases accepted). All-or-nothing: with dryRun false, any row error means 400 and nothing is written. Max 1,000 rows and 1 MB. Row numbers are spreadsheet rows (header = 1).",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportCsvDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{ total, valid, imported, errors, warnings, columns, preview }"
+          },
+          "400": {
+            "description": "Validation failed (unknown/invalid fields, bad id, bad query)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, token invalid/expired, or user deactivated",
             "content": {
               "application/json": {
                 "schema": {
@@ -3985,6 +4147,23 @@
         },
         "required": [
           "isActive"
+        ]
+      },
+      "ImportCsvDto": {
+        "type": "object",
+        "properties": {
+          "csv": {
+            "type": "string",
+            "description": "The whole file as text (UTF-8). Max 1 MB and 1,000 data rows."
+          },
+          "dryRun": {
+            "type": "boolean",
+            "description": "true: only validate and report. false: import, all or nothing."
+          }
+        },
+        "required": [
+          "csv",
+          "dryRun"
         ]
       },
       "CreateLeadDto": {

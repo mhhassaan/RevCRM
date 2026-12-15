@@ -8,6 +8,10 @@ import { ownerScope } from '../common/utils/ownership';
 import { withNumericValue } from '../common/utils/decimal';
 import { capRows, CsvExport, EXPORT_FETCH_ROWS, isoDate } from '../common/utils/csv-export';
 import { CsvColumn, toCsv } from '../common/utils/csv';
+import {
+  ImportColumn, ImportCsvDto, foldName, ImportOutcome, ImportRecord, ImportIssue, RowResult, listLabels, matchEnum, normalizeLabel,
+  runCsvImport, validateWithDto,
+} from '../common/utils/csv-import';
 import { PRIORITY_LABEL, SOURCE_LABEL, STATUS_LABEL } from '../common/utils/labels';
 import { CreateLeadDto } from './dto/create-lead.dto';
 import { ExportLeadsDto } from './dto/export-leads.dto';
@@ -33,6 +37,21 @@ const LEAD_CSV_COLUMNS: CsvColumn<LeadExportRow>[] = [
   { header: 'Archived', value: (l) => (l.archivedAt ? 'Yes' : 'No') },
   { header: 'Created', value: (l) => isoDate(l.createdAt) },
 ];
+
+const LEAD_IMPORT_COLUMNS: ImportColumn[] = [
+  { key: 'name', header: 'Name', required: true, aliases: ['Full name', 'Lead name', 'Lead'] },
+  { key: 'email', header: 'Email', aliases: ['E-mail', 'Email address'] },
+  { key: 'phone', header: 'Phone', aliases: ['Telephone', 'Mobile', 'Phone number'] },
+  { key: 'company', header: 'Company', aliases: ['Company name', 'Organization', 'Organisation'] },
+  { key: 'source', header: 'Source', aliases: ['Lead source'] },
+  { key: 'status', header: 'Status' },
+  { key: 'priority', header: 'Priority' },
+  { key: 'owner', header: 'Owner', aliases: ['Owner email', 'Assigned to'] },
+  { key: 'notes', header: 'Notes', aliases: ['Note', 'Comments'] },
+  { key: 'archived', header: 'Archived', ignored: true },
+  { key: 'created', header: 'Created', ignored: true },
+];
+const LEAD_PREVIEW_COLUMNS = ['Name', 'Email', 'Phone', 'Company', 'Source', 'Status', 'Priority', 'Owner', 'Notes'];
 
 @Injectable()
 export class LeadsService {
@@ -134,19 +153,135 @@ export class LeadsService {
   async create(dto: CreateLeadDto, user: AuthUser) {
     const [ownerId] = await Promise.all([this.resolveOwner(dto.ownerId, user, null), this.assertLinksExist(dto)]);
     // Same transaction as the automation, so a lead created as QUALIFIED gets its task atomically
-    return this.prisma.$transaction(async (tx) => {
-      const created = await tx.lead.create({
-        data: {
-          name: dto.name, email: dto.email, phone: dto.phone, companyName: dto.companyName,
-          companyId: dto.companyId, contactId: dto.contactId, source: dto.source,
-          status: dto.status, priority: dto.priority, notes: dto.notes, ownerId,
+    return this.prisma.$transaction((tx) => this.createInTx(tx, dto, ownerId, user.id));
+  }
+
+  /**
+   * THE creation rule, usable inside any transaction (create() and the CSV import both call it):
+   * insert the lead, then let the automation react to "created with status X".
+   */
+  private async createInTx(tx: Prisma.TransactionClient, dto: CreateLeadDto, ownerId: string | null, actorId: string) {
+    const created = await tx.lead.create({
+      data: {
+        name: dto.name, email: dto.email, phone: dto.phone, companyName: dto.companyName,
+        companyId: dto.companyId, contactId: dto.contactId, source: dto.source,
+        status: dto.status, priority: dto.priority, notes: dto.notes, ownerId,
+      },
+      include: { owner: ownerSelect, company: companySelect },
+    });
+    await this.automation.onLeadStatusChanged(tx, {
+      lead: created, previousStatus: null, newStatus: created.status, actorId,
+    });
+    return created;
+  }
+
+  // ---------- CSV import ----------
+
+  /**
+   * Validate (dryRun) or import a CSV of leads. Rows are checked with the CreateLeadDto rules and
+   * the same owner rule as the form; committing is all-or-nothing in ONE transaction, and each lead
+   * goes through createInTx so a Qualified lead gets its follow-up task exactly once.
+   */
+  async importCsv(dto: ImportCsvDto, user: AuthUser): Promise<ImportOutcome> {
+    type Row = { dto: CreateLeadDto; ownerId: string | null };
+    return runCsvImport<Row>({
+      dto,
+      columns: LEAD_IMPORT_COLUMNS,
+      previewColumns: LEAD_PREVIEW_COLUMNS,
+      noun: 'lead',
+      rows: (records, warnings) => this.checkLeadRows(records, warnings, user),
+      commit: async (rows) => {
+        await this.prisma.$transaction(
+          async (tx) => {
+            for (const r of rows) await this.createInTx(tx, r.dto, r.ownerId, user.id);
+          },
+          { timeout: 120_000, maxWait: 10_000 },
+        );
+      },
+    });
+  }
+
+  private async checkLeadRows(
+    records: ImportRecord[],
+    _warnings: ImportIssue[],
+    user: AuthUser,
+  ): Promise<RowResult<{ dto: CreateLeadDto; ownerId: string | null }>[]> {
+    const isAdmin = user.role === Role.ADMIN;
+    const [users, companies] = await Promise.all([
+      this.prisma.user.findMany({ select: { id: true, name: true, email: true, isActive: true } }),
+      this.prisma.company.findMany({ where: { archivedAt: null }, select: { id: true, name: true } }),
+    ]);
+    const companyByName = new Map(companies.map((c) => [foldName(c.name), c]));
+    const seenEmail = new Map<string, number>();
+
+    return records.map((rec): RowResult<{ dto: CreateLeadDto; ownerId: string | null }> => {
+      const c = rec.cells;
+      const errors: RowResult<unknown>['errors'] = [];
+      const bad = (column: string, message: string) => errors.push({ column, message });
+
+      const enumValue = <K extends string>(column: string, labels: Record<K, string>): K | undefined => {
+        const raw = c[column.toLowerCase()];
+        if (!raw) return undefined;
+        const code = matchEnum(raw, labels);
+        if (!code) bad(column, `${column} "${raw}" is not valid. Use one of: ${listLabels(labels)}.`);
+        return code;
+      };
+      const source = enumValue('Source', SOURCE_LABEL);
+      const status = enumValue('Status', STATUS_LABEL);
+      const priority = enumValue('Priority', PRIORITY_LABEL);
+
+      // Company: an existing company by name is linked, anything else stays free text
+      const companyText = c.company || undefined;
+      const linked = companyText ? companyByName.get(foldName(companyText)) : undefined;
+
+      const { dto, errors: dtoErrors } = validateWithDto(
+        CreateLeadDto,
+        {
+          name: c.name, email: c.email || undefined, phone: c.phone || undefined, notes: c.notes || undefined,
+          companyName: linked ? undefined : companyText, companyId: linked?.id, source, status, priority,
         },
-        include: { owner: ownerSelect, company: companySelect },
-      });
-      await this.automation.onLeadStatusChanged(tx, {
-        lead: created, previousStatus: null, newStatus: created.status, actorId: user.id,
-      });
-      return created;
+        { name: 'Name', email: 'Email', phone: 'Phone', companyName: 'Company', notes: 'Notes' },
+      );
+      errors.push(...dtoErrors);
+
+      // Owner
+      let ownerId: string | null = user.id;
+      let ownerName = user.name;
+      const ownerCell = c.owner;
+      if (ownerCell) {
+        if (normalizeLabel(ownerCell) === 'unassigned') {
+          if (isAdmin) { ownerId = null; ownerName = 'Unassigned'; }
+          else bad('Owner', 'Only an admin can leave a lead unassigned.');
+        } else {
+          const n = ownerCell.trim().toLowerCase();
+          const byEmail = users.filter((u) => u.email.toLowerCase() === n);
+          const matches = byEmail.length ? byEmail : users.filter((u) => foldName(u.name) === foldName(ownerCell));
+          if (matches.length === 0) bad('Owner', `Owner "${ownerCell}" does not match any user. Use the user's email or full name.`);
+          else if (matches.length > 1) bad('Owner', `Owner "${ownerCell}" matches more than one user. Use the email address.`);
+          else if (!isAdmin && matches[0].id !== user.id) bad('Owner', 'Only an admin can assign a lead to another user.');
+          else if (!matches[0].isActive) bad('Owner', `Owner "${ownerCell}" is an inactive user.`);
+          else { ownerId = matches[0].id; ownerName = matches[0].name; }
+        }
+      }
+
+      // Duplicate email inside the file
+      if (dto.email) {
+        const first = seenEmail.get(dto.email);
+        if (first) bad('Email', `Duplicate email: ${dto.email} is already used in row ${first}.`);
+        else seenEmail.set(dto.email, rec.row);
+      }
+
+      return {
+        row: rec.row,
+        errors,
+        data: { dto, ownerId },
+        values: {
+          Name: dto.name ?? c.name, Email: dto.email ?? '', Phone: dto.phone ?? '',
+          Company: linked?.name ?? dto.companyName ?? '',
+          Source: SOURCE_LABEL[source ?? 'OTHER'], Status: STATUS_LABEL[status ?? 'NEW'], Priority: PRIORITY_LABEL[priority ?? 'MEDIUM'],
+          Owner: ownerName, Notes: dto.notes ?? '',
+        },
+      };
     });
   }
 

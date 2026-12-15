@@ -7,6 +7,7 @@ import { ListCompaniesDto } from './dto/list-companies.dto';
 import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
 import { ExportCompaniesDto } from './dto/export-companies.dto';
 import { EXPORT_DESCRIPTION, sendCsv } from '../common/utils/csv-export';
+import { ImportCsvDto } from '../common/utils/csv-import';
 import { ApiErrors } from '../common/dto/error-response.dto';
 
 @ApiTags('companies')
@@ -37,6 +38,13 @@ export class CompaniesController {
   @ApiOperation({ summary: 'Company detail with contacts, leads and deals (reps see only their own leads/deals)' })
   get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
     return this.companies.get(id, user);
+  }
+
+  @Post('import') @HttpCode(200)
+  @ApiOkResponse({ description: '{ total, valid, imported, errors, warnings, columns, preview }' })
+  @ApiOperation({ summary: 'Validate or import companies from CSV text', description: 'Validate (dryRun: true) or import (dryRun: false) a CSV file sent as text. Columns are the ones the export writes (headers are case-insensitive; aliases accepted). All-or-nothing: with dryRun false, any row error means 400 and nothing is written. Max 1,000 rows and 1 MB. Row numbers are spreadsheet rows (header = 1).' })
+  importCsv(@Body() dto: ImportCsvDto, @CurrentUser() user: AuthUser) {
+    return this.companies.importCsv(dto, user);
   }
 
   @Post()

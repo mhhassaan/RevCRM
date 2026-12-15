@@ -7,6 +7,9 @@ import { assertCanModify, ownerScope } from '../common/utils/ownership';
 import { withNumericValue } from '../common/utils/decimal';
 import { capRows, CsvExport, EXPORT_FETCH_ROWS, isoDate } from '../common/utils/csv-export';
 import { CsvColumn, toCsv } from '../common/utils/csv';
+import {
+  ImportColumn, ImportCsvDto, foldName, ImportOutcome, ImportRecord, RowResult, runCsvImport, validateWithDto,
+} from '../common/utils/csv-import';
 import { CreateCompanyDto, UpdateCompanyDto } from './dto/create-company.dto';
 import { ExportCompaniesDto } from './dto/export-companies.dto';
 import { ListCompaniesDto } from './dto/list-companies.dto';
@@ -21,6 +24,16 @@ const COMPANY_CSV_COLUMNS: CsvColumn<CompanyExportRow>[] = [
   { header: 'Archived', value: (c) => (c.archivedAt ? 'Yes' : 'No') },
   { header: 'Created', value: (c) => isoDate(c.createdAt) },
 ];
+
+const COMPANY_IMPORT_COLUMNS: ImportColumn[] = [
+  { key: 'name', header: 'Name', required: true, aliases: ['Company', 'Company name'] },
+  { key: 'website', header: 'Website', aliases: ['URL', 'Web site', 'Domain'] },
+  { key: 'industry', header: 'Industry', aliases: ['Sector'] },
+  { key: 'contacts', header: 'Contacts', ignored: true },
+  { key: 'archived', header: 'Archived', ignored: true },
+  { key: 'created', header: 'Created', ignored: true },
+];
+const COMPANY_PREVIEW_COLUMNS = ['Name', 'Website', 'Industry'];
 
 @Injectable()
 export class CompaniesService {
@@ -63,6 +76,45 @@ export class CompaniesService {
     });
     const { rows, truncated } = capRows(found);
     return { csv: toCsv(COMPANY_CSV_COLUMNS, rows), truncated };
+  }
+
+  /**
+   * Validate (dryRun) or import a CSV of companies. Rows use the CreateCompanyDto rules; a name that
+   * repeats in the file or already exists is a row error. All-or-nothing; the importer becomes createdBy.
+   */
+  async importCsv(dto: ImportCsvDto, user: AuthUser): Promise<ImportOutcome> {
+    return runCsvImport<CreateCompanyDto>({
+      dto,
+      columns: COMPANY_IMPORT_COLUMNS,
+      previewColumns: COMPANY_PREVIEW_COLUMNS,
+      noun: 'company',
+      rows: (records) => this.checkRows(records),
+      commit: async (rows) => {
+        await this.prisma.company.createMany({ data: rows.map((r) => ({ ...r, createdById: user.id })) });
+      },
+    });
+  }
+
+  private async checkRows(records: ImportRecord[]): Promise<RowResult<CreateCompanyDto>[]> {
+    const existing = await this.prisma.company.findMany({ select: { name: true } });
+    const existingNames = new Set(existing.map((c) => foldName(c.name)));
+    const seen = new Map<string, number>();
+    return records.map((rec) => {
+      const c = rec.cells;
+      const { dto, errors } = validateWithDto(
+        CreateCompanyDto,
+        { name: c.name, website: c.website || undefined, industry: c.industry || undefined },
+        { name: 'Name', website: 'Website', industry: 'Industry' },
+      );
+      if (dto.name) {
+        const key = foldName(dto.name);
+        const first = seen.get(key);
+        if (first) errors.push({ column: 'Name', message: `Duplicate name: "${dto.name}" is already used in row ${first}.` });
+        else seen.set(key, rec.row);
+        if (existingNames.has(key)) errors.push({ column: 'Name', message: `A company named "${dto.name}" already exists.` });
+      }
+      return { row: rec.row, errors, data: dto, values: { Name: dto.name ?? '', Website: dto.website ?? '', Industry: dto.industry ?? '' } };
+    });
   }
 
   async get(id: string, user: AuthUser) {
