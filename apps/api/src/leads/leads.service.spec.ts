@@ -1,0 +1,83 @@
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { Role } from '@prisma/client';
+import { LeadsService } from './leads.service';
+
+const rep = { id: 'rep-1', email: 'r@x.co', name: 'Rep', role: Role.SALES_REP };
+const admin = { id: 'admin-1', email: 'a@x.co', name: 'Admin', role: Role.ADMIN };
+
+describe('LeadsService business rules', () => {
+  let prisma: any;
+  let service: LeadsService;
+
+  beforeEach(() => {
+    prisma = {
+      lead: { create: jest.fn().mockResolvedValue({ id: 'l1' }), update: jest.fn().mockResolvedValue({ id: 'l1' }), findFirst: jest.fn() },
+      user: { findUnique: jest.fn() },
+      company: { findUnique: jest.fn() },
+      contact: { findUnique: jest.fn() },
+      // Run the transaction callback against the same mock
+      $transaction: jest.fn((fn: any) => fn(prisma)),
+    };
+    service = new LeadsService(prisma);
+  });
+
+  it('forces the owner to the rep when a rep creates a lead without ownerId', async () => {
+    await service.create({ name: 'A' }, rep);
+    expect(prisma.lead.create.mock.calls[0][0].data.ownerId).toBe('rep-1');
+  });
+
+  it('lets a rep send their own id as owner', async () => {
+    await service.create({ name: 'A', ownerId: 'rep-1' }, rep);
+    expect(prisma.lead.create.mock.calls[0][0].data.ownerId).toBe('rep-1');
+  });
+
+  it('rejects (403) a rep assigning a new lead to another owner', async () => {
+    await expect(service.create({ name: 'A', ownerId: 'someone-else' }, rep)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.lead.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects (403) a rep reassigning their lead through update', async () => {
+    prisma.lead.findFirst.mockResolvedValue({ id: 'l1', ownerId: 'rep-1', status: 'NEW' });
+    await expect(service.update('l1', { ownerId: 'someone-else' }, rep)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.lead.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects (400) an admin assigning a lead to an inactive user', async () => {
+    prisma.user.findUnique.mockResolvedValue({ id: 'u2', isActive: false });
+    await expect(service.create({ name: 'A', ownerId: 'u2' }, admin)).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.lead.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects (400) an admin assigning to a user that does not exist', async () => {
+    prisma.user.findUnique.mockResolvedValue(null);
+    await expect(service.create({ name: 'A', ownerId: 'ghost' }, admin)).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('lets an admin assign to an active user', async () => {
+    prisma.user.findUnique.mockResolvedValue({ id: 'u2', isActive: true });
+    await service.create({ name: 'A', ownerId: 'u2' }, admin);
+    expect(prisma.lead.create.mock.calls[0][0].data.ownerId).toBe('u2');
+  });
+
+  it('keeps the current owner when an admin does not send ownerId', async () => {
+    prisma.lead.findFirst.mockResolvedValue({ id: 'l1', ownerId: 'u9', status: 'NEW' });
+    await service.update('l1', { name: 'B' }, admin);
+    expect(prisma.lead.update.mock.calls[0][0].data.ownerId).toBe('u9');
+  });
+
+  it('findAccessibleOrThrow scopes reps to their own leads and returns 404 otherwise', async () => {
+    prisma.lead.findFirst.mockResolvedValue(null);
+    await expect(service.findAccessibleOrThrow('l1', rep)).rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.lead.findFirst).toHaveBeenCalledWith({ where: { id: 'l1', ownerId: 'rep-1' } });
+    prisma.lead.findFirst.mockResolvedValue({ id: 'l1' });
+    await service.findAccessibleOrThrow('l1', admin);
+    expect(prisma.lead.findFirst).toHaveBeenLastCalledWith({ where: { id: 'l1' } });
+  });
+
+  it('rejects a companyId that does not exist', async () => {
+    prisma.company.findUnique.mockResolvedValue(null);
+    await expect(
+      service.create({ name: 'A', companyId: '11111111-1111-1111-1111-111111111111' }, rep),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
