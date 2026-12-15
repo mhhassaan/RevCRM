@@ -37,7 +37,9 @@ export class LeadsService {
         ],
       }),
     };
-    const [rows, total] = await this.prisma.$transaction([
+    // Read-only page + count needs no transaction; Promise.all sends both queries at once
+    // instead of BEGIN / q1 / q2 / COMMIT (4 sequential round trips).
+    const [rows, total] = await Promise.all([
       this.prisma.lead.findMany({
         where,
         include: { owner: ownerSelect, company: companySelect },
@@ -51,9 +53,9 @@ export class LeadsService {
   }
 
   async get(id: string, user: AuthUser) {
-    await this.findAccessibleOrThrow(id, user);
-    const lead = await this.prisma.lead.findUniqueOrThrow({
-      where: { id },
+    // One query: the access rule (ownerScope) is part of the WHERE; null => 404
+    const lead = await this.prisma.lead.findFirst({
+      where: { id, ...ownerScope(user) },
       include: {
         owner: ownerSelect,
         company: companySelect,
@@ -67,6 +69,7 @@ export class LeadsService {
         tasks: { orderBy: { dueDate: 'asc' }, include: { assignee: ownerSelect } },
       },
     });
+    if (!lead) throw new NotFoundException('Lead not found');
     return { ...lead, deals: lead.deals.map(withNumericValue) };
   }
 
@@ -85,8 +88,7 @@ export class LeadsService {
   // ---------- writes ----------
 
   async create(dto: CreateLeadDto, user: AuthUser) {
-    const ownerId = await this.resolveOwner(dto.ownerId, user, null);
-    await this.assertLinksExist(dto);
+    const [ownerId] = await Promise.all([this.resolveOwner(dto.ownerId, user, null), this.assertLinksExist(dto)]);
     // Same transaction as the automation, so a lead created as QUALIFIED gets its task atomically
     return this.prisma.$transaction(async (tx) => {
       const created = await tx.lead.create({
@@ -106,8 +108,7 @@ export class LeadsService {
 
   async update(id: string, dto: UpdateLeadDto, user: AuthUser) {
     const existing = await this.findAccessibleOrThrow(id, user);
-    const ownerId = await this.resolveOwner(dto.ownerId, user, existing.ownerId);
-    await this.assertLinksExist(dto);
+    const [ownerId] = await Promise.all([this.resolveOwner(dto.ownerId, user, existing.ownerId), this.assertLinksExist(dto)]);
 
     // Did the status actually change? (PATCH with the same status is not a change.)
     const statusChangedTo = dto.status && dto.status !== existing.status ? dto.status : null;
@@ -182,13 +183,11 @@ export class LeadsService {
 
   /** companyId / contactId must point at real rows, otherwise a clear 400 (not a DB error). */
   private async assertLinksExist(dto: { companyId?: string | null; contactId?: string | null }) {
-    if (dto.companyId) {
-      const c = await this.prisma.company.findUnique({ where: { id: dto.companyId } });
-      if (!c) throw new BadRequestException('Company not found');
-    }
-    if (dto.contactId) {
-      const c = await this.prisma.contact.findUnique({ where: { id: dto.contactId } });
-      if (!c) throw new BadRequestException('Contact not found');
-    }
+    const [company, contact] = await Promise.all([
+      dto.companyId ? this.prisma.company.findUnique({ where: { id: dto.companyId } }) : true,
+      dto.contactId ? this.prisma.contact.findUnique({ where: { id: dto.contactId } }) : true,
+    ]);
+    if (!company) throw new BadRequestException('Company not found');
+    if (!contact) throw new BadRequestException('Contact not found');
   }
 }

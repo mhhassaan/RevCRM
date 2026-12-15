@@ -40,7 +40,7 @@ export class DealsService {
       ...(q.companyId && { companyId: q.companyId }),
       ...(search && { title: { contains: search, mode: 'insensitive' } }),
     };
-    const [rows, total] = await this.prisma.$transaction([
+    const [rows, total] = await Promise.all([
       this.prisma.deal.findMany({
         where,
         include: rowInclude,
@@ -53,9 +53,9 @@ export class DealsService {
   }
 
   async get(id: string, user: AuthUser) {
-    await this.findAccessibleOrThrow(id, user);
-    const deal = await this.prisma.deal.findUniqueOrThrow({
-      where: { id },
+    // One query: the access rule (ownerScope) is part of the WHERE; null => 404
+    const deal = await this.prisma.deal.findFirst({
+      where: { id, ...ownerScope(user) },
       include: {
         ...rowInclude,
         contact: { select: { id: true, firstName: true, lastName: true, email: true } },
@@ -64,6 +64,7 @@ export class DealsService {
         tasks: { orderBy: { dueDate: 'asc' }, include: { assignee: nameSelect } },
       },
     });
+    if (!deal) throw new NotFoundException('Deal not found');
     return withNumericValue(deal);
   }
 
@@ -82,9 +83,11 @@ export class DealsService {
     if (lead.archivedAt) throw new BadRequestException('Cannot create a deal on an archived lead');
     const companyId = dto.companyId === undefined ? lead.companyId : dto.companyId;
     const contactId = dto.contactId === undefined ? lead.contactId : dto.contactId;
-    await this.assertLinksExist(companyId, contactId);
-    // Admin default: the lead's owner (or the admin if the lead is unowned)
-    const ownerId = await resolveAssignedUser(this.prisma, dto.ownerId, user, lead.ownerId, 'deal');
+    // Admin default owner: the lead's owner (or the admin if the lead is unowned)
+    const [ownerId] = await Promise.all([
+      resolveAssignedUser(this.prisma, dto.ownerId, user, lead.ownerId, 'deal'),
+      this.assertLinksExist(companyId, contactId),
+    ]);
 
     const stage = dto.stage ?? 'NEW_OPPORTUNITY';
     const { closedAt } = computeStageChange(null, stage); // WON/LOST at creation => closedAt set
@@ -109,8 +112,10 @@ export class DealsService {
 
   async update(id: string, dto: UpdateDealDto, user: AuthUser) {
     const existing = await this.findAccessibleOrThrow(id, user);
-    const ownerId = await resolveAssignedUser(this.prisma, dto.ownerId, user, existing.ownerId, 'deal');
-    await this.assertLinksExist(dto.companyId, dto.contactId);
+    const [ownerId] = await Promise.all([
+      resolveAssignedUser(this.prisma, dto.ownerId, user, existing.ownerId, 'deal'),
+      this.assertLinksExist(dto.companyId, dto.contactId),
+    ]);
     const updated = await this.prisma.deal.update({
       where: { id },
       data: {
@@ -165,11 +170,11 @@ export class DealsService {
 
   /** companyId / contactId must point at real rows, otherwise a clear 400 (not a DB error). */
   private async assertLinksExist(companyId?: string | null, contactId?: string | null) {
-    if (companyId && !(await this.prisma.company.findUnique({ where: { id: companyId } }))) {
-      throw new BadRequestException('Company not found');
-    }
-    if (contactId && !(await this.prisma.contact.findUnique({ where: { id: contactId } }))) {
-      throw new BadRequestException('Contact not found');
-    }
+    const [company, contact] = await Promise.all([
+      companyId ? this.prisma.company.findUnique({ where: { id: companyId } }) : true,
+      contactId ? this.prisma.contact.findUnique({ where: { id: contactId } }) : true,
+    ]);
+    if (!company) throw new BadRequestException('Company not found');
+    if (!contact) throw new BadRequestException('Contact not found');
   }
 }

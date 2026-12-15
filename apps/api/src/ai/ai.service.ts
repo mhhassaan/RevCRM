@@ -1,6 +1,7 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
+import { ownerScope } from '../common/utils/ownership';
 import { LeadsService } from '../leads/leads.service';
 import { AI_PROVIDER, AiMessage, AiProvider } from './ai.provider';
 import { validateEmailDraft, validateSummary } from './ai.parsing';
@@ -78,9 +79,9 @@ export class AiService {
 
   /** Access check first (other rep's lead => 404), then load only what the context needs. */
   private async loadContext(id: string, user: AuthUser): Promise<string> {
-    await this.leads.findAccessibleOrThrow(id, user);
-    const lead = await this.prisma.lead.findUniqueOrThrow({
-      where: { id },
+    // One query: ownerScope in the WHERE is the access check (other rep's lead => 404)
+    const lead = await this.prisma.lead.findFirst({
+      where: { id, ...ownerScope(user) },
       include: {
         company: { select: { name: true, industry: true } },
         owner: { select: { name: true } },
@@ -92,6 +93,7 @@ export class AiService {
         tasks: { where: { status: 'PENDING' }, orderBy: { dueDate: 'asc' }, select: { title: true, dueDate: true } },
       },
     });
+    if (!lead) throw new NotFoundException('Lead not found');
     return buildLeadContext(lead);
   }
 }

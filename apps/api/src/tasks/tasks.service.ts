@@ -57,7 +57,7 @@ export class TasksService {
         : q.view === 'overdue' ? { status: TaskStatus.PENDING, dueDate: { lt: now } }
         : q.status && { status: q.status }),
     };
-    const [rows, total] = await this.prisma.$transaction([
+    const [rows, total] = await Promise.all([
       this.prisma.task.findMany({
         where, include,
         orderBy: [{ [q.sortBy]: q.sortOrder }, { id: 'asc' }],
@@ -73,11 +73,12 @@ export class TasksService {
       throw new BadRequestException('A task must be linked to a lead, a deal or a contact');
     }
     // Linked lead / deal must be visible to the user (others' records => 404)
-    if (dto.leadId) await this.leads.findAccessibleOrThrow(dto.leadId, user);
-    if (dto.dealId) await this.deals.findAccessibleOrThrow(dto.dealId, user);
-    if (dto.contactId && !(await this.prisma.contact.findUnique({ where: { id: dto.contactId } }))) {
-      throw new BadRequestException('Contact not found');
-    }
+    const [, , contact] = await Promise.all([
+      dto.leadId ? this.leads.findAccessibleOrThrow(dto.leadId, user) : null,
+      dto.dealId ? this.deals.findAccessibleOrThrow(dto.dealId, user) : null,
+      dto.contactId ? this.prisma.contact.findUnique({ where: { id: dto.contactId } }) : true,
+    ]);
+    if (!contact) throw new BadRequestException('Contact not found');
     const assigneeId = await resolveAssignedUser(this.prisma, dto.assigneeId, user, undefined, 'task');
 
     const task = await this.prisma.task.create({
