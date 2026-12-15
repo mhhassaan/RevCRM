@@ -222,7 +222,7 @@ describe('Deals board + CSV export (e2e)', () => {
       expect(text.charCodeAt(0)).toBe(0xfeff);
       expect(text.endsWith('\r\n')).toBe(true);
       const rows = lines(text);
-      expect(rows[0]).toBe('Name,Email,Phone,Company,Source,Status,Priority,Owner,Notes,Archived,Created');
+      expect(rows[0]).toBe('Name,Email,Phone,Company,Source,Status,Priority,Owner,Notes,Archived,Next follow-up,Created');
       const list = await get('/api/leads', admin).expect(200);
       // records end with CRLF (the embedded newline in Notes is a bare LF): header + one per listed lead
       expect(text.split('\r\n').length - 1).toBe(1 + list.body.meta.total);

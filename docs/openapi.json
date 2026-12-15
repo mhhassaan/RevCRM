@@ -527,6 +527,7 @@
       "get": {
         "operationId": "LeadsController_list",
         "summary": "List leads (reps: own only). Search, filters, sort, pagination.",
+        "description": "Each row has `score` ({ value, band }) and `nextFollowUp`, both computed on read. The score is not a sortable or filterable column.",
         "parameters": [
           {
             "name": "page",
@@ -609,6 +610,20 @@
                 "LOW",
                 "MEDIUM",
                 "HIGH"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "followUp",
+            "required": false,
+            "in": "query",
+            "description": "Pending tasks linked to the lead: overdue = one is past due, due_week = one is due in the next 7 days, none = no pending task.",
+            "schema": {
+              "enum": [
+                "overdue",
+                "due_week",
+                "none"
               ],
               "type": "string"
             }
@@ -809,6 +824,20 @@
             }
           },
           {
+            "name": "followUp",
+            "required": false,
+            "in": "query",
+            "description": "Pending tasks linked to the lead: overdue = one is past due, due_week = one is due in the next 7 days, none = no pending task.",
+            "schema": {
+              "enum": [
+                "overdue",
+                "due_week",
+                "none"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "name": "ownerId",
             "required": false,
             "in": "query",
@@ -892,7 +921,7 @@
     "/api/leads/{id}": {
       "get": {
         "operationId": "LeadsController_get",
-        "summary": "Lead detail with owner, company, contact, deals, activities and tasks (404 if not yours)",
+        "summary": "Lead detail with owner, company, contact, deals, activities, tasks, score (with factors) and nextFollowUp (404 if not yours)",
         "parameters": [
           {
             "name": "id",

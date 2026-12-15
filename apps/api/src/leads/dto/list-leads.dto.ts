@@ -6,6 +6,8 @@ import { ToBoolean } from '../../common/transforms/transforms';
 
 export const LEAD_SORT_FIELDS = ['createdAt', 'updatedAt', 'name', 'status', 'priority'] as const;
 
+export const FOLLOW_UP_FILTERS = ['overdue', 'due_week', 'none'] as const;
+
 export class ListLeadsDto extends PaginationDto {
   @ApiPropertyOptional({ description: 'Case-insensitive match on name or email' })
   @IsOptional() @IsString()
@@ -19,6 +21,13 @@ export class ListLeadsDto extends PaginationDto {
 
   @ApiPropertyOptional({ enum: Priority }) @IsOptional() @IsEnum(Priority)
   priority?: Priority;
+
+  @ApiPropertyOptional({
+    enum: FOLLOW_UP_FILTERS,
+    description: 'Pending tasks linked to the lead: overdue = one is past due, due_week = one is due in the next 7 days, none = no pending task.',
+  })
+  @IsOptional() @IsIn(FOLLOW_UP_FILTERS)
+  followUp?: (typeof FOLLOW_UP_FILTERS)[number];
 
   @ApiPropertyOptional({ description: 'Admin only - reps always see just their own leads' })
   @IsOptional() @IsUUID()

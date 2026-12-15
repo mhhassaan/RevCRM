@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, Role } from '@prisma/client';
+import { DealStage, Prisma, Role, TaskStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AutomationService } from '../automation/automation.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -14,12 +14,65 @@ import { CreateLeadDto } from './dto/create-lead.dto';
 import { ExportLeadsDto } from './dto/export-leads.dto';
 import { ListLeadsDto } from './dto/list-leads.dto';
 import { UpdateLeadDto } from './dto/update-lead.dto';
+import { LeadScoreInput, scoreLead } from './lead-score';
 
 /** Small related-record selects used by list and detail. */
 const ownerSelect = { select: { id: true, name: true } } as const;
 const companySelect = { select: { id: true, name: true } } as const;
 
-type LeadExportRow = Prisma.LeadGetPayload<{ include: { owner: typeof ownerSelect; company: typeof companySelect } }>;
+const DAY = 86_400_000;
+const OPEN_DEAL_STAGES = { notIn: [DealStage.WON, DealStage.LOST] };
+
+/**
+ * Extra relations for the score and the next follow-up. Everything is read in the same findMany
+ * (Prisma batches each relation into one query for the whole page, never one per lead).
+ */
+function signalsInclude(now: Date) {
+  return {
+    _count: {
+      select: {
+        activities: { where: { createdAt: { gte: new Date(now.getTime() - 14 * DAY) } } },
+        tasks: { where: { status: TaskStatus.PENDING, dueDate: { lt: now } } },
+      },
+    },
+    // Existence check only: any activity in the last 30 days
+    activities: { where: { createdAt: { gte: new Date(now.getTime() - 30 * DAY) } }, select: { id: true }, take: 1 },
+    deals: { where: { archivedAt: null, stage: OPEN_DEAL_STAGES }, select: { value: true } },
+    // Earliest pending task = the next follow-up
+    tasks: {
+      where: { status: TaskStatus.PENDING },
+      orderBy: [{ dueDate: 'asc' as const }, { id: 'asc' as const }],
+      take: 1,
+      select: { id: true, title: true, dueDate: true },
+    },
+  } satisfies Prisma.LeadInclude;
+}
+
+export interface NextFollowUp { taskId: string; title: string; dueDate: Date; isOverdue: boolean }
+
+const toNextFollowUp = (t: { id: string; title: string; dueDate: Date } | undefined, now: Date): NextFollowUp | null =>
+  t ? { taskId: t.id, title: t.title, dueDate: t.dueDate, isOverdue: t.dueDate.getTime() < now.getTime() } : null;
+
+type LeadWithSignals = Prisma.LeadGetPayload<{ include: ReturnType<typeof signalsInclude> }>;
+
+/** Splits the loaded signals off the lead row and returns the public shape (score summary + follow-up). */
+function withScoreAndFollowUp<T extends LeadWithSignals>(lead: T, now: Date) {
+  const { _count, activities, deals, tasks, ...rest } = lead;
+  const input: LeadScoreInput = {
+    status: lead.status, priority: lead.priority, source: lead.source, createdAt: lead.createdAt,
+    activitiesLast14Days: _count.activities,
+    hasActivityLast30Days: activities.length > 0,
+    openDealCount: deals.length,
+    openDealValue: deals.reduce((s, d) => s + Number(d.value), 0),
+    overdueTaskCount: _count.tasks,
+  };
+  const { score, band } = scoreLead(input, now);
+  return { ...rest, score: { value: score, band }, nextFollowUp: toNextFollowUp(tasks[0], now) };
+}
+
+type LeadExportRow = Prisma.LeadGetPayload<{ include: { owner: typeof ownerSelect; company: typeof companySelect } }> & {
+  nextFollowUp: NextFollowUp | null;
+};
 
 const LEAD_CSV_COLUMNS: CsvColumn<LeadExportRow>[] = [
   { header: 'Name', value: (l) => l.name },
@@ -32,6 +85,7 @@ const LEAD_CSV_COLUMNS: CsvColumn<LeadExportRow>[] = [
   { header: 'Owner', value: (l) => l.owner?.name ?? 'Unassigned' },
   { header: 'Notes', value: (l) => l.notes },
   { header: 'Archived', value: (l) => (l.archivedAt ? 'Yes' : 'No') },
+  { header: 'Next follow-up', value: (l) => (l.nextFollowUp ? `${isoDate(l.nextFollowUp.dueDate)} ${l.nextFollowUp.title}` : '') },
   { header: 'Created', value: (l) => isoDate(l.createdAt) },
 ];
 
@@ -45,7 +99,7 @@ export class LeadsService {
    * THE filter -> WHERE rule for lead lists. Shared by list() and exportCsv(), so the CSV always
    * contains exactly the rows the list shows (same ownership scope, same filters).
    */
-  buildWhere(q: ExportLeadsDto, user: Pick<AuthUser, 'id' | 'role'>): Prisma.LeadWhereInput {
+  buildWhere(q: ExportLeadsDto, user: Pick<AuthUser, 'id' | 'role'>, now = new Date()): Prisma.LeadWhereInput {
     const isAdmin = user.role === Role.ADMIN;
     return {
       ...ownerScope(user), // rep: ownerId = me, always
@@ -55,6 +109,7 @@ export class LeadsService {
       ...(q.status && { status: q.status }),
       ...(q.source && { source: q.source }),
       ...(q.priority && { priority: q.priority }),
+      ...(q.followUp && { tasks: this.followUpFilter(q.followUp, now) }),
       ...(q.search?.trim() && {
         OR: [
           { name: { contains: q.search.trim(), mode: 'insensitive' } },
@@ -64,36 +119,46 @@ export class LeadsService {
     };
   }
 
+  /** followUp filter, on the lead's PENDING tasks (the same rows that define `nextFollowUp`). */
+  private followUpFilter(f: NonNullable<ExportLeadsDto['followUp']>, now: Date): Prisma.TaskListRelationFilter {
+    const pending = { status: TaskStatus.PENDING };
+    if (f === 'none') return { none: pending };
+    if (f === 'overdue') return { some: { ...pending, dueDate: { lt: now } } };
+    return { some: { ...pending, dueDate: { gte: now, lte: new Date(now.getTime() + 7 * DAY) } } };
+  }
+
   /** `id` as tie-breaker keeps pages (and exports) stable when many rows share the sort value. */
   private orderBy(q: ExportLeadsDto): Prisma.LeadOrderByWithRelationInput[] {
     return [{ [q.sortBy]: q.sortOrder }, { id: 'asc' }];
   }
 
   async list(q: ListLeadsDto, user: AuthUser) {
-    const where = this.buildWhere(q, user);
+    const now = new Date();
+    const where = this.buildWhere(q, user, now);
     // Read-only page + count needs no transaction; Promise.all sends both queries at once
     // instead of BEGIN / q1 / q2 / COMMIT (4 sequential round trips).
     const [rows, total] = await Promise.all([
       this.prisma.lead.findMany({
         where,
-        include: { owner: ownerSelect, company: companySelect },
+        include: { owner: ownerSelect, company: companySelect, ...signalsInclude(now) },
         orderBy: this.orderBy(q),
         ...pageArgs(q),
       }),
       this.prisma.lead.count({ where }),
     ]);
-    return paginated(rows, total, q.page, q.pageSize);
+    return paginated(rows.map((r) => withScoreAndFollowUp(r, now)), total, q.page, q.pageSize);
   }
 
   /** CSV of the same rows as list() (all pages, capped). */
   async exportCsv(q: ExportLeadsDto, user: AuthUser): Promise<CsvExport> {
+    const now = new Date();
     const found = await this.prisma.lead.findMany({
-      where: this.buildWhere(q, user),
-      include: { owner: ownerSelect, company: companySelect },
+      where: this.buildWhere(q, user, now),
+      include: { owner: ownerSelect, company: companySelect, ...signalsInclude(now) },
       orderBy: this.orderBy(q),
       take: EXPORT_FETCH_ROWS,
     });
-    const { rows, truncated } = capRows(found);
+    const { rows, truncated } = capRows(found.map((r) => withScoreAndFollowUp(r, now)));
     return { csv: toCsv(LEAD_CSV_COLUMNS, rows), truncated };
   }
 
@@ -115,7 +180,20 @@ export class LeadsService {
       },
     });
     if (!lead) throw new NotFoundException('Lead not found');
-    return { ...lead, deals: lead.deals.map(withNumericValue) };
+
+    // The detail already loads every activity, deal and task, so the score needs no extra query
+    const now = new Date();
+    const open = lead.deals.filter((d) => d.stage !== DealStage.WON && d.stage !== DealStage.LOST);
+    const pending = lead.tasks.filter((t) => t.status === TaskStatus.PENDING); // already sorted by dueDate
+    const score = scoreLead({
+      status: lead.status, priority: lead.priority, source: lead.source, createdAt: lead.createdAt,
+      activitiesLast14Days: lead.activities.filter((a) => a.createdAt.getTime() >= now.getTime() - 14 * DAY).length,
+      hasActivityLast30Days: lead.activities.some((a) => a.createdAt.getTime() >= now.getTime() - 30 * DAY),
+      openDealCount: open.length,
+      openDealValue: open.reduce((s, d) => s + Number(d.value), 0),
+      overdueTaskCount: pending.filter((t) => t.dueDate.getTime() < now.getTime()).length,
+    }, now);
+    return { ...lead, deals: lead.deals.map(withNumericValue), score, nextFollowUp: toNextFollowUp(pending[0], now) };
   }
 
   /**

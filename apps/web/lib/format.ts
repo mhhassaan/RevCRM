@@ -91,3 +91,12 @@ export function formatOverdue(iso: string, now = new Date()): string {
   const d = formatDay(iso, now);
   return `Overdue, ${d === "Today" || d === "Yesterday" ? d.toLowerCase() : d}`;
 }
+
+export const BAND_LABEL = { HOT: "Hot", WARM: "Warm", COLD: "Cold" } as const;
+export const BAND_COLOR = { HOT: "#059669", WARM: "#d97706", COLD: "#94a3b8" } as const;
+export const FOLLOW_UP_LABEL = { overdue: "Overdue", due_week: "Due this week", none: "Nothing scheduled" } as const;
+
+/** Short follow-up text for dense rows: "Overdue, 2 days ago" / "in 3 days" / "Tomorrow". */
+export function formatFollowUp(iso: string, isOverdue: boolean, now = new Date()): string {
+  return isOverdue ? formatOverdue(iso, now) : formatDay(iso, now);
+}
