@@ -6,9 +6,11 @@ interface Props {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  /** Tailwind max-width class; forms use a wider dialog */
+  widthClass?: string;
 }
 
-export function Modal({ open, title, onClose, children }: Props) {
+export function Modal({ open, title, onClose, children, widthClass = "max-w-md" }: Props) {
   // Close on Escape
   useEffect(() => {
     if (!open) return;
@@ -24,7 +26,7 @@ export function Modal({ open, title, onClose, children }: Props) {
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="w-full max-w-md rounded-lg bg-white p-6 shadow-xl"
+        className={`max-h-[90vh] w-full overflow-y-auto ${widthClass} rounded-lg bg-white p-6 shadow-xl`}
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="mb-4 text-lg font-semibold text-slate-900">{title}</h2>

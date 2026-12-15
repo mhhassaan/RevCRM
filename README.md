@@ -32,3 +32,10 @@ npm run build
 ```
 
 Sign in at http://localhost:3000/login. The browser only talks to the Next server; `/api/*` is proxied to the API (`API_URL`), so the httpOnly auth cookie is same-origin.
+
+## Features so far
+
+- **Auth & users** (Phase 1): cookie JWT login, admin / sales rep roles, admin user management.
+- **Leads** (Phase 2): list with debounced search, status / source / priority / owner filters, sortable columns, server pagination and a "show archived" toggle (all kept in the URL); detail page with related deals, tasks and activities; create, edit, assign (admin) and archive / restore. Reps only ever see their own leads.
+- **Companies & contacts** (Phase 2): shared directory with search, pagination, detail pages showing related records (leads/deals are limited to what the user owns); reps can edit only records they created.
+- Swagger docs for every endpoint at `/api/docs`.
