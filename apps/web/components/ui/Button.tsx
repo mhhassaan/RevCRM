@@ -5,13 +5,14 @@ import { Icon } from "./Icon";
 type Variant = "primary" | "secondary" | "danger" | "ghost";
 
 const styles: Record<Variant, string> = {
-  primary: "bg-indigo-600 text-white hover:bg-indigo-700",
-  secondary: "bg-white text-slate-700 border border-slate-300 hover:bg-slate-50",
-  danger: "bg-red-600 text-white hover:bg-red-700",
-  ghost: "text-slate-600 hover:bg-slate-100",
+  // Embossed look: see the btn-* utilities in app/globals.css
+  primary: "btn-primary",
+  secondary: "btn-secondary",
+  danger: "btn-danger",
+  ghost: "border border-transparent bg-transparent text-slate-700 hover:bg-slate-100",
 };
 
-interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
+export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
   size?: "sm" | "md";
   /** Optional leading icon (decorative; keep the text label). */
@@ -20,13 +21,15 @@ interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
   spin?: boolean;
 }
 
-export function Button({ variant = "primary", size = "md", className = "", icon, spin, children, ...rest }: Props) {
-  const pad = size === "sm" ? "px-2.5 py-1 text-xs" : "px-4 py-2 text-sm";
+/** Class string for anything that should look like a Button (e.g. a Next <Link>). */
+export function buttonClass(variant: Variant = "secondary", size: "sm" | "md" = "md", extra = "") {
+  const dims = size === "sm" ? "h-[26px] px-[9px] text-xs" : "h-[30px] px-3 text-sm";
+  return `press inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium disabled:cursor-default disabled:opacity-50 ${dims} ${styles[variant]} ${extra}`;
+}
+
+export function Button({ variant = "primary", size = "md", className = "", type = "button", icon, spin, children, ...rest }: ButtonProps) {
   return (
-    <button
-      {...rest}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${pad} ${styles[variant]} ${className}`}
-    >
+    <button type={type} {...rest} className={buttonClass(variant, size, className)}>
       {icon && <Icon icon={icon} spin={spin} />}
       {children}
     </button>

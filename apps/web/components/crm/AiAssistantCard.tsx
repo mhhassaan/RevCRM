@@ -1,10 +1,9 @@
 "use client";
 import { useState } from "react";
-import { Alert, Button, Card, Input, Select, Textarea } from "@/components/ui";
+import { Alert, Button, ConfirmDialog, Icon, Input, Select, Textarea, useToast } from "@/components/ui";
 import { api } from "@/lib/api";
-import { errText } from "@/lib/errors";
-import { formatDateTime } from "@/lib/format";
-import { faCopy, faFloppyDisk, faRotate, faSpinner, faWandMagicSparkles } from "@fortawesome/free-solid-svg-icons";
+import { aiErrText } from "@/lib/errors";
+import { faRotate, faSpinner } from "@fortawesome/free-solid-svg-icons";
 
 interface Summary { summary: string; followUps: string[]; generatedAt: string; model: string }
 interface Draft { subject: string; body: string; generatedAt: string; model: string }
@@ -21,18 +20,41 @@ const TONES = [
   { value: "CONCISE", label: "Concise" },
 ];
 
+const box = "rounded-lg border border-slate-200 bg-white px-[11px] py-2.5";
+const boxTitle = "mb-1.5 flex items-center justify-between gap-1.5 text-xs font-semibold text-slate-900";
+const caption = "mt-2 text-[11.5px] text-slate-500";
+
+/** Inline error with a retry button (503 not configured, 504 timeout, 502 provider error). */
+function AiError({ message, onRetry, busy }: { message: string; onRetry: () => void; busy: boolean }) {
+  return (
+    <div className="space-y-2">
+      <Alert>{message}</Alert>
+      <Button size="sm" variant="secondary" onClick={onRetry} disabled={busy}>Try again</Button>
+    </div>
+  );
+}
+
+const Working = ({ text }: { text: string }) => (
+  <p role="status" className="flex items-center gap-2 text-slate-500">
+    <Icon icon={faSpinner} spin className="text-slate-400" />
+    {text}
+  </p>
+);
+
 /**
- * AI Assistant for one lead: summary + email draft. Everything goes through the backend
+ * AI assistant for one lead: summary + email draft. Everything goes through the backend
  * (/api/ai/...); the browser never sees the AI key. Results are only shown here: nothing is
  * saved or sent unless the user explicitly clicks "Save as activity" / copies the text.
  */
 export function AiAssistantCard({ leadId, archived, onActivitySaved }: { leadId: string; archived: boolean; onActivitySaved: () => void }) {
+  const toast = useToast();
   // --- summary ---
   const [summary, setSummary] = useState<Summary | null>(null);
   const [summaryBusy, setSummaryBusy] = useState(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
 
   // --- email draft ---
+  const [emailOpen, setEmailOpen] = useState(false);
   const [purpose, setPurpose] = useState("FOLLOW_UP");
   const [tone, setTone] = useState("PROFESSIONAL");
   const [instructions, setInstructions] = useState("");
@@ -41,7 +63,7 @@ export function AiAssistantCard({ leadId, archived, onActivitySaved }: { leadId:
   const [body, setBody] = useState("");
   const [draftBusy, setDraftBusy] = useState(false);
   const [draftError, setDraftError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [confirmSave, setConfirmSave] = useState(false);
   const [saving, setSaving] = useState(false);
 
   async function generateSummary() {
@@ -50,16 +72,16 @@ export function AiAssistantCard({ leadId, archived, onActivitySaved }: { leadId:
     try {
       setSummary(await api<Summary>(`/ai/leads/${leadId}/summary`, { method: "POST" }));
     } catch (e) {
-      setSummaryError(errText(e));
+      setSummaryError(aiErrText(e));
     } finally {
       setSummaryBusy(false);
     }
   }
 
   async function generateDraft() {
+    setEmailOpen(true);
     setDraftBusy(true);
     setDraftError(null);
-    setNotice(null);
     try {
       const d = await api<Draft>(`/ai/leads/${leadId}/email-draft`, {
         method: "POST",
@@ -69,7 +91,7 @@ export function AiAssistantCard({ leadId, archived, onActivitySaved }: { leadId:
       setSubject(d.subject);
       setBody(d.body);
     } catch (e) {
-      setDraftError(errText(e));
+      setDraftError(aiErrText(e));
     } finally {
       setDraftBusy(false);
     }
@@ -78,90 +100,105 @@ export function AiAssistantCard({ leadId, archived, onActivitySaved }: { leadId:
   async function copy() {
     try {
       await navigator.clipboard.writeText(`Subject: ${subject}\n\n${body}`);
-      setNotice("Copied to clipboard.");
+      toast("Copied to clipboard");
     } catch {
-      setNotice("Could not copy automatically - select the text and copy it manually.");
+      toast("Could not copy. Select the text and copy it manually.");
     }
   }
 
-  /** Only runs on an explicit click: records the (edited) draft as an EMAIL activity. Nothing is sent. */
+  /** Only runs after the user confirms: records the (edited) draft as an EMAIL activity. Nothing is sent. */
   async function saveAsActivity() {
     setSaving(true);
-    setDraftError(null);
-    setNotice(null);
     try {
       await api("/activities", { method: "POST", body: { type: "EMAIL", body: `Subject: ${subject}\n\n${body}`, leadId } });
-      setNotice("Saved to the activity log (the email was not sent).");
+      setConfirmSave(false);
+      toast("Saved to activity");
       onActivitySaved();
     } catch (e) {
-      setDraftError(errText(e));
+      setConfirmSave(false);
+      setDraftError(aiErrText(e));
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <Card title="AI Assistant" icon={faWandMagicSparkles}>
-      <p className="mb-4 text-xs text-slate-500">
-        Sends to the AI provider: name, company, status, notes, recent activity and deals - not email or phone.
-      </p>
+    <div>
+      <h3 className="mb-0.5 text-sm font-semibold text-slate-900">AI assistant</h3>
+      <p className="mb-2.5 text-xs text-slate-500">Drafts and summaries from this lead&apos;s saved details. You stay in control.</p>
+      <div className="flex gap-1.5">
+        <Button variant="secondary" className="flex-1" onClick={generateSummary} disabled={summaryBusy}>Generate summary</Button>
+        <Button variant="secondary" className="flex-1" onClick={() => setEmailOpen(true)}>Draft email</Button>
+      </div>
 
-      <section className="space-y-3" aria-label="Lead summary">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-slate-900">Lead summary</h3>
-          <Button size="sm" variant={summary ? "secondary" : "primary"} icon={summaryBusy ? faSpinner : summary ? faRotate : faWandMagicSparkles} spin={summaryBusy} onClick={generateSummary} disabled={summaryBusy}>
-            {summaryBusy ? "Generating..." : summary ? "Regenerate" : "Generate summary"}
-          </Button>
-        </div>
-        {summaryError && <Alert>{summaryError}</Alert>}
-        {summary && (
-          <div className="space-y-2 text-sm text-slate-800">
-            <p className="whitespace-pre-wrap">{summary.summary}</p>
-            {summary.followUps.length > 0 && (
-              <div>
-                <h4 className="text-xs font-semibold uppercase text-slate-500">Follow-up ideas</h4>
-                <ul className="mt-1 list-disc space-y-1 pl-5">
-                  {summary.followUps.map((f, i) => <li key={i}>{f}</li>)}
-                </ul>
-              </div>
-            )}
-            <p className="text-xs text-slate-500">Generated {formatDateTime(summary.generatedAt)} · AI-generated, verify before use</p>
-          </div>
-        )}
-      </section>
-
-      <hr className="my-4 border-slate-100" />
-
-      <section className="space-y-3" aria-label="Email draft">
-        <h3 className="text-sm font-semibold text-slate-900">Email draft</h3>
-        <div className="grid grid-cols-2 gap-2">
-          <Select label="Purpose" value={purpose} onChange={(e) => setPurpose(e.target.value)} options={PURPOSES} />
-          <Select label="Tone" value={tone} onChange={(e) => setTone(e.target.value)} options={TONES} />
-        </div>
-        <Textarea label="Instructions (optional)" rows={2} maxLength={500} placeholder="e.g. mention the demo next week" value={instructions} onChange={(e) => setInstructions(e.target.value)} />
-        <Button size="sm" variant={draft ? "secondary" : "primary"} icon={draftBusy ? faSpinner : draft ? faRotate : faWandMagicSparkles} spin={draftBusy} onClick={generateDraft} disabled={draftBusy}>
-          {draftBusy ? "Generating..." : draft ? "Regenerate" : "Generate draft"}
-        </Button>
-        {draftError && <Alert>{draftError}</Alert>}
-        {draft && (
-          <div className="space-y-2">
-            <Input label="Subject" maxLength={150} value={subject} onChange={(e) => setSubject(e.target.value)} />
-            <Textarea label="Body" rows={10} value={body} onChange={(e) => setBody(e.target.value)} />
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="secondary" onClick={copy} icon={faCopy}>Copy to clipboard</Button>
-              {!archived && (
-                <Button size="sm" variant="secondary" onClick={saveAsActivity} disabled={saving || !subject.trim() || !body.trim()} icon={faFloppyDisk}>
-                  {saving ? "Saving..." : "Save as activity"}
-                </Button>
+      <div className="mt-3 flex flex-col gap-2.5" aria-live="polite">
+        {(summaryBusy || summaryError || summary) && (
+          <section className={box} aria-label="Summary">
+            <h4 className={boxTitle}>
+              Summary
+              {summary && !summaryBusy && (
+                <Button size="sm" variant="secondary" icon={faRotate} onClick={generateSummary}>Regenerate</Button>
               )}
-            </div>
-            {notice && <p role="status" className="text-xs text-green-700">{notice}</p>}
-            <p className="text-xs text-slate-500">
-              Drafts are never sent automatically. Generated {formatDateTime(draft.generatedAt)} · AI-generated, verify before use
-            </p>
-          </div>
+            </h4>
+            {summaryBusy ? <Working text="Generating summary" />
+              : summaryError ? <AiError message={summaryError} onRetry={generateSummary} busy={summaryBusy} />
+              : summary && (
+                <>
+                  <p className="whitespace-pre-wrap text-[12.5px] leading-normal text-slate-700">{summary.summary}</p>
+                  {summary.followUps.length > 0 && (
+                    <>
+                      <h4 className="mb-1 mt-3 text-xs font-semibold text-slate-900">Follow-up considerations</h4>
+                      <ul className="list-disc space-y-1 pl-4 text-[12.5px] leading-normal text-slate-700">
+                        {summary.followUps.map((f, i) => <li key={i}>{f}</li>)}
+                      </ul>
+                    </>
+                  )}
+                  <p className={caption}>Based on saved lead details and notes</p>
+                </>
+              )}
+          </section>
         )}
-      </section>
-    </Card>
+
+        {(emailOpen || draft || draftBusy || draftError) && (
+          <section className={box} aria-label="Draft email">
+            <h4 className={boxTitle}>Draft email</h4>
+            <div className="mb-2 grid grid-cols-2 gap-2">
+              <Select label="Purpose" value={purpose} onChange={(e) => setPurpose(e.target.value)} options={PURPOSES} />
+              <Select label="Tone" value={tone} onChange={(e) => setTone(e.target.value)} options={TONES} />
+            </div>
+            <Textarea label="Instructions (optional)" rows={2} maxLength={500} placeholder="e.g. mention the demo next week" value={instructions} onChange={(e) => setInstructions(e.target.value)} />
+            <Button size="sm" variant="secondary" className="mt-2" icon={draftBusy ? faSpinner : undefined} spin={draftBusy} onClick={generateDraft} disabled={draftBusy}>
+              {draftBusy ? "Drafting..." : draft ? "Redraft" : "Create draft"}
+            </Button>
+            {draftBusy ? <div className="mt-2.5"><Working text="Drafting email" /></div>
+              : draftError ? <div className="mt-2.5"><AiError message={draftError} onRetry={generateDraft} busy={draftBusy} /></div>
+              : draft && (
+                <div className="mt-2.5 space-y-2">
+                  <Input label="Subject" maxLength={150} value={subject} onChange={(e) => setSubject(e.target.value)} />
+                  <Textarea label="Body" rows={9} value={body} onChange={(e) => setBody(e.target.value)} />
+                  <div className="flex flex-wrap gap-1.5">
+                    <Button size="sm" variant="secondary" onClick={copy}>Copy</Button>
+                    {!archived && (
+                      <Button size="sm" variant="secondary" onClick={() => setConfirmSave(true)} disabled={!subject.trim() || !body.trim()}>Save as activity</Button>
+                    )}
+                  </div>
+                  <p className={caption}>Nothing is sent automatically.</p>
+                </div>
+              )}
+          </section>
+        )}
+      </div>
+
+      <ConfirmDialog
+        open={confirmSave}
+        title="Save as activity"
+        message="Record this draft in the lead's activity log as an email. It is not sent to anyone."
+        confirmLabel="Save"
+        danger={false}
+        busy={saving}
+        onConfirm={saveAsActivity}
+        onCancel={() => setConfirmSave(false)}
+      />
+    </div>
   );
 }

@@ -61,6 +61,7 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 | Requirement | Status | Where |
 |---|---|---|
 | Key metrics: leads by status, new leads, pipeline, won value, win rate, tasks | ✅ | `api/dashboard/dashboard.service.ts`, `web/app/(app)/dashboard/page.tsx` |
+| Recent activity feed (extra) | ✅ | `GET /activities/recent` (scoped like its lead/deal, archived hidden); e2e in `deals-tasks-activities.e2e-spec.ts` |
 | Date range filter | ✅ | `from`/`to` query, `date-range.ts` (UTC days, inclusive end); presets in UI |
 | Role-based scope (admin all, rep own) | ✅ | `ownerId` forced for reps; per-rep table for admin |
 | Computed in the database | ✅ | `count` / `groupBy` / `aggregate`; e2e `dashboard.e2e-spec.ts` checks exact numbers |
@@ -114,7 +115,7 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 | Transactions for multi-step writes | ✅ | deal create/stage change, lead create/update + automation (`$transaction`) |
 | Environment variables, `.env.example` | ✅ | `apps/api/.env.example`, `.env.test.example`, `apps/web/.env.example` |
 | Migrations and seed | ✅ | `apps/api/prisma/migrations/`, `prisma/seed.ts`; `npm run db:deploy`, `db:seed` |
-| Frontend: login, lists, forms, detail pages, loading/error/empty states | ✅ | `web/app/`, `web/components/ui/` (`EmptyState`, `Alert`, ...) |
+| Frontend: login, lists, forms, detail pages, loading/error/empty states | ✅ | `web/app/`, `web/components/ui/` (`EmptyState`, `Skeleton`, `Alert`, toasts); list + detail layouts (`web/app/(app)/*/layout.tsx`), command palette `web/components/CommandPalette.tsx` |
 | Swagger/OpenAPI | ✅ | `/api/docs`, `docs/openapi.json` |
 
 ## 12. Database
@@ -146,8 +147,8 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 
 | Requirement | Status | Where |
 |---|---|---|
-| Unit tests | ✅ | `npm test`: 10 suites, 97 tests (`api/**/*.spec.ts`) |
-| Integration / e2e tests against a real DB | ✅ | `npm run test:e2e`: 6 suites, 90 tests (`apps/api/test/`) |
+| Unit tests | ✅ | `npm test`: 12 suites, 116 tests (`api/**/*.spec.ts`) |
+| Integration / e2e tests against a real DB | ✅ | `npm run test:e2e`: 7 suites, 110 tests (`apps/api/test/`) |
 | Auth, validation, ownership, business rules covered | ✅ | see README "Testing" |
 | AI tested with a mock provider, including failures | ✅ | timeout, provider error, invalid output, no PII |
 | Automation idempotency tested (incl. concurrency) | ✅ | `ai-automation.e2e-spec.ts`, `automation.service.spec.ts` |
@@ -172,7 +173,7 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 
 | Item | Status |
 |---|---|
-| Kanban board for deals | ✅ `GET /deals/board`, `DealsBoard.tsx` (drag & drop, keyboard, "Move to" select); e2e `kanban-export.e2e-spec.ts` |
+| Kanban board for deals | ✅ `GET /deals/board`, `DealsBoard.tsx` (drag & drop, keyboard, "Move to" menu); e2e `kanban-export.e2e-spec.ts` |
 | CSV export | ✅ `/leads|deals|tasks|contacts|companies/export`, shared filter builders, formula-injection protection |
 | CSV import | ➖ not implemented (export only) |
 | Lead scoring | ➖ |

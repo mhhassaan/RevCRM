@@ -1,33 +1,39 @@
 "use client";
 import { useState, type FormEvent } from "react";
-import { Alert, Badge, Button, Card, Select, Textarea } from "@/components/ui";
+import { Alert, Button, Card, Kbd, Segmented, useToast } from "@/components/ui";
 import { api } from "@/lib/api";
 import { errText } from "@/lib/errors";
-import { ACTIVITY_LABEL, formatDateTime, toOptions } from "@/lib/format";
+import { ACTIVITY_LABEL, formatRelative, toOptions } from "@/lib/format";
 import type { ActivityItem, ActivityType } from "@/lib/types";
-import { faClockRotateLeft, faNoteSticky } from "@fortawesome/free-solid-svg-icons";
 
 interface Props {
   activities: ActivityItem[];
   /** Exactly one of these - the record the notes belong to. */
   parent: { leadId: string } | { dealId: string };
   onAdded: () => void;
+  /** Render without the surrounding Card (used inside tabs). */
+  bare?: boolean;
 }
 
-/** "Add note" form on top of the newest-first list of activities. */
-export function ActivityFeed({ activities, parent, onAdded }: Props) {
+const TYPES = toOptions(ACTIVITY_LABEL).map((o) => ({ value: o.value as ActivityType, label: o.label }));
+
+/** Composer (Note / Call / Email / Meeting, Ctrl+Enter to add) on top of the newest-first list of activities. */
+export function ActivityFeed({ activities, parent, onAdded, bare }: Props) {
+  const toast = useToast();
   const [type, setType] = useState<ActivityType>("NOTE");
   const [body, setBody] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  async function submit(e?: FormEvent) {
+    e?.preventDefault();
+    if (!body.trim() || saving) return;
     setSaving(true);
     setError(null);
     try {
-      await api("/activities", { method: "POST", body: { type, body, ...parent } });
+      await api("/activities", { method: "POST", body: { type, body: body.trim(), ...parent } });
       setBody("");
+      toast(`${ACTIVITY_LABEL[type]} added`);
       setType("NOTE");
       onAdded();
     } catch (err) {
@@ -37,28 +43,40 @@ export function ActivityFeed({ activities, parent, onAdded }: Props) {
     }
   }
 
-  return (
-    <Card title={`Activity (${activities.length})`} icon={faClockRotateLeft}>
-      <form onSubmit={submit} className="mb-4 space-y-2 border-b border-slate-100 pb-4">
-        <Textarea aria-label="Add a note" placeholder="Add a note..." required maxLength={5000} value={body} onChange={(e) => setBody(e.target.value)} />
-        {error && <Alert>{error}</Alert>}
-        <div className="flex items-center justify-between gap-2">
-          <div className="w-36"><Select aria-label="Type" value={type} onChange={(e) => setType(e.target.value as ActivityType)} options={toOptions(ACTIVITY_LABEL)} /></div>
-          <Button type="submit" size="sm" disabled={saving || !body.trim()} icon={faNoteSticky}>{saving ? "Saving..." : "Add note"}</Button>
+  const content = (
+    <>
+      <form onSubmit={submit} className="my-3.5 overflow-hidden rounded-lg border border-slate-200 bg-white focus-within:border-indigo-600 focus-within:ring-2 focus-within:ring-indigo-100">
+        <textarea
+          aria-label="Activity text"
+          placeholder="Add a note or log a call"
+          rows={2}
+          maxLength={5000}
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void submit(); } }}
+          className="block min-h-14 w-full resize-none bg-white px-[11px] py-[9px] text-slate-900 placeholder:text-slate-400 focus:outline-none"
+        />
+        <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 bg-app px-2 py-1.5">
+          <Segmented aria-label="Type" options={TYPES} value={type} onChange={setType} />
+          <span className="ml-auto flex items-center gap-1 text-xs text-slate-500"><Kbd>Ctrl</Kbd><Kbd>Enter</Kbd></span>
+          <Button type="submit" size="sm" disabled={saving || !body.trim()}>{saving ? "Adding..." : "Add"}</Button>
         </div>
       </form>
-      {activities.length === 0 ? <p className="text-sm text-slate-500">No activity recorded yet.</p> : (
-        <ul className="space-y-3">
+      {error && <div className="mb-3"><Alert>{error}</Alert></div>}
+      {activities.length === 0 ? <p className="py-6 text-center text-slate-500">No activity yet.</p> : (
+        <ul>
           {activities.map((a) => (
-            <li key={a.id} className="text-sm">
-              <div className="flex items-center gap-2 text-xs text-slate-500">
-                <Badge>{ACTIVITY_LABEL[a.type]}</Badge> {a.author.name} - {formatDateTime(a.createdAt)}
-              </div>
-              <p className="mt-1 whitespace-pre-wrap text-slate-800">{a.body}</p>
+            <li key={a.id} className="grid grid-cols-[62px_1fr_auto] gap-2.5 border-b border-slate-100 py-2.5 last:border-b-0">
+              <span className="pt-px text-xs text-slate-500">{ACTIVITY_LABEL[a.type]}</span>
+              <p className="max-w-[65ch] whitespace-pre-wrap text-slate-800">{a.body}</p>
+              <span className="whitespace-nowrap text-xs text-slate-400">{a.author.name.split(" ")[0]}, {formatRelative(a.createdAt)}</span>
             </li>
           ))}
         </ul>
       )}
-    </Card>
+    </>
   );
+  if (bare) return content;
+  return <Card title={`Activity (${activities.length})`}>{content}</Card>;
 }
+

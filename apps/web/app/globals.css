@@ -1,7 +1,174 @@
 @import "tailwindcss";
 
-body {
-  background: #f8fafc; /* slate-50 */
-  color: #0f172a; /* slate-900 */
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+/* Workbench design tokens. Tailwind's default indigo-600 (#4f46e5) is the accent. */
+@theme {
+  --font-sans: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* 13px is the base density for lists and controls */
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.4;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+
+  --color-app: #f8fafc;
+  --color-rail: #f1f5f9; /* Mist sidebar surface */
+  --color-warn: #b45309; /* overdue / needs attention text */
+
+  --shadow-menu: 0 8px 24px rgba(15, 23, 42, 0.14);
+  --shadow-dialog: 0 16px 48px rgba(15, 23, 42, 0.25);
+  --shadow-seg: 0 1px 2px rgba(15, 23, 42, 0.1);
+
+  --animate-pop: pop 140ms var(--ease-out);
+  --animate-fade: fade 200ms var(--ease-out);
+  --animate-dialog: dialog-in 220ms var(--ease-out);
+  --animate-toast: toast-in 400ms var(--ease-out);
+  --animate-pulse-soft: pulse-soft 1s ease-in-out infinite alternate;
+
+  @keyframes pop {
+    from { opacity: 0; transform: scale(0.96); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes dialog-in {
+    from { opacity: 0; transform: scale(0.97); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes toast-in {
+    from { opacity: 0; transform: translateY(8px) scale(0.97); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes pulse-soft {
+    from { opacity: 0.45; }
+    to { opacity: 1; }
+  }
+}
+
+/* Pressable: scale on press, transition only the properties that change (never "all") */
+@utility press {
+  transition:
+    transform 160ms var(--ease-out),
+    background-color 120ms,
+    border-color 120ms,
+    color 120ms,
+    box-shadow 120ms;
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &:active:not(:disabled) {
+      transform: none;
+    }
+  }
+}
+
+/* Embossed buttons (user request: raised look like the reference images).
+   A two-stop fill, a light inner top edge, a darker inner bottom edge and a soft drop shadow;
+   pressed = shadow flips inward. */
+@utility btn-primary {
+  color: #fff;
+  border: 1px solid #4338ca;
+  background: linear-gradient(180deg, #6366f1 0%, #4f46e5 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(30, 27, 75, 0.18),
+    0 1px 2px rgba(30, 27, 75, 0.3),
+    0 2px 6px -2px rgba(79, 70, 229, 0.45);
+  text-shadow: 0 1px 0 rgba(30, 27, 75, 0.25);
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not(:disabled) {
+      background: linear-gradient(180deg, #7174f4 0%, #5850ec 100%);
+    }
+  }
+  &:active:not(:disabled) {
+    background: linear-gradient(180deg, #4f46e5 0%, #5a53ea 100%);
+    box-shadow: inset 0 1px 2px rgba(30, 27, 75, 0.35);
+  }
+}
+
+@utility btn-secondary {
+  color: #0f172a;
+  border: 1px solid #e2e8f0;
+  border-bottom-color: #cbd5e1;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 1px 2px rgba(15, 23, 42, 0.07);
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not(:disabled) {
+      background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+    }
+  }
+  &:active:not(:disabled) {
+    background: #f1f5f9;
+    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.1);
+  }
+}
+
+@utility btn-danger {
+  color: #9f1239;
+  border: 1px solid #fecdd3;
+  border-bottom-color: #fda4af;
+  background: linear-gradient(180deg, #ffffff 0%, #fff7f8 100%);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 1px 2px rgba(159, 18, 57, 0.08);
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not(:disabled) {
+      background: linear-gradient(180deg, #fff7f8 0%, #ffe4e6 100%);
+    }
+  }
+  &:active:not(:disabled) {
+    background: #ffe4e6;
+    box-shadow: inset 0 1px 2px rgba(159, 18, 57, 0.12);
+  }
+}
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+  }
+
+  body {
+    background: var(--color-app);
+    color: #0f172a; /* slate-900 */
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.02em;
+  }
+
+  :focus-visible {
+    outline: 2px solid #4f46e5;
+    outline-offset: 1px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
 }

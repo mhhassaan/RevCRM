@@ -1,49 +1,73 @@
 "use client";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { useCurrentUser } from "@/components/AppShell";
 import { ActivityFeed } from "@/components/crm/ActivityFeed";
+import { Fact, linkCls } from "@/components/crm/DetailParts";
 import { DealFormModal } from "@/components/crm/DealFormModal";
-import { InfoRow } from "@/components/crm/DetailBits";
-import { StageBadge } from "@/components/crm/badges";
 import { StageControl } from "@/components/crm/StageControl";
 import { TasksCard } from "@/components/crm/TasksCard";
-import { Alert, Badge, Button, Card, ConfirmDialog, Loading, Icon } from "@/components/ui";
+import { notifyDealsChanged } from "@/components/crm/dealsEvents";
+import { Alert, Badge, Button, ConfirmDialog, Icon, Skeleton, useToast } from "@/components/ui";
 import { api } from "@/lib/api";
+import { isClosedStage, isCloseOverdue } from "@/lib/board";
 import { errText } from "@/lib/errors";
-import { formatDate, formatDateTime, formatMoney, STAGE_LABEL } from "@/lib/format";
+import { formatDate, formatMoney, formatRelative, STAGE_LABEL } from "@/lib/format";
+import { useRememberRecent } from "@/lib/recent";
 import { useApi } from "@/lib/hooks";
 import type { DealDetail } from "@/lib/types";
-import { faArrowLeft, faBoxArchive, faBuilding, faBullseye, faCalendarCheck, faCalendarDay, faCircleInfo, faClockRotateLeft, faFlagCheckered, faPen, faRotateLeft, faUser, faUserTie } from "@fortawesome/free-solid-svg-icons";
+import { faBoxArchive, faPen, faRotateLeft, faXmark } from "@fortawesome/free-solid-svg-icons";
+
+const link = linkCls;
 
 export default function DealDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const me = useCurrentUser();
+  const router = useRouter();
+  const toast = useToast();
+  const sp = useSearchParams();
+  const listHref = `/deals${sp.toString() ? `?${sp.toString()}` : ""}`; // keep the list's filters, sort and page
   const deal = useApi<DealDetail>(`/deals/${id}`);
+  useRememberRecent(deal.data ? { kind: "deal", id, label: deal.data.title, sub: formatMoney(deal.data.value) } : null);
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  if (deal.loading && !deal.data) return <Loading />;
+  const changed = () => { deal.reload(); notifyDealsChanged(); };
+
+  if (deal.loading && !deal.data) {
+    return (
+      <div className="space-y-3 p-4" role="status" aria-label="Loading deal">
+        <Skeleton className="h-3 w-24" /><Skeleton className="h-6 w-3/4" /><Skeleton className="h-4 w-1/2" /><Skeleton className="h-24 w-full" />
+      </div>
+    );
+  }
   if (deal.error || !deal.data) {
     return (
-      <div className="space-y-3">
+      <div className="space-y-3 p-4">
         <Alert>{deal.status === 404 ? "This deal does not exist or you do not have access to it." : deal.error}</Alert>
-        <Link href="/deals" className="text-sm text-indigo-600 hover:underline">Back to deals</Link>
+        <Link href={listHref} className={link}>Deals</Link>
       </div>
     );
   }
   const d = deal.data;
   const archived = !!d.archivedAt;
+  const overdue = isCloseOverdue(d.stage, d.expectedCloseDate);
+  const closed = isClosedStage(d.stage);
 
-  async function toggleArchive() {
+  async function setArchived(next: boolean, undo = false) {
     setBusy(true);
     setActionError(null);
     try {
-      await api(`/deals/${id}/${archived ? "restore" : "archive"}`, { method: "POST" });
-      deal.reload();
+      await api(`/deals/${id}/${next ? "archive" : "restore"}`, { method: "POST" });
+      notifyDealsChanged();
+      if (next) {
+        toast("Deal archived", { action: { label: "Undo", onClick: () => { void api(`/deals/${id}/restore`, { method: "POST" }).then(notifyDealsChanged).catch(() => {}); } } });
+        router.push(listHref);
+      } else {
+        if (!undo) toast("Deal restored");
+        deal.reload();
+      }
     } catch (e) {
       setActionError(errText(e));
     } finally {
@@ -53,74 +77,71 @@ export default function DealDetailPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <Link href="/deals" className="inline-flex items-center gap-1.5 text-sm text-indigo-600 hover:underline"><Icon icon={faArrowLeft} className="text-xs" />All deals</Link>
-
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-900">{d.title}</h1>
-          <div className="mt-2 flex flex-wrap items-center gap-3">
-            <StageBadge stage={d.stage} />
-            <span className="text-lg font-semibold text-slate-900">{formatMoney(d.value)}</span>
-            {archived && <Badge tone="yellow">Archived</Badge>}
-          </div>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="secondary" onClick={() => setEditing(true)} icon={faPen}>Edit</Button>
-          {archived ? (
-            <Button onClick={toggleArchive} disabled={busy} icon={faRotateLeft}>Restore</Button>
-          ) : (
-            <Button variant="danger" onClick={() => setConfirming(true)} icon={faBoxArchive}>Archive</Button>
-          )}
-        </div>
-      </div>
-      {actionError && <Alert>{actionError}</Alert>}
-
-      <StageControl dealId={d.id} stage={d.stage} onChanged={deal.reload} />
-
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
-          <TasksCard tasks={d.tasks} link={{ dealId: d.id }} onChanged={deal.reload} />
-          <ActivityFeed activities={d.activities} parent={{ dealId: d.id }} onAdded={deal.reload} />
-        </div>
-
-        <div className="space-y-6">
-          <Card title="Details" icon={faCircleInfo}>
-            <dl className="divide-y divide-slate-100">
-              <InfoRow label="Lead" icon={faBullseye}><Link className="text-indigo-600 hover:underline" href={`/leads/${d.lead.id}`}>{d.lead.name}</Link></InfoRow>
-              <InfoRow label="Company" icon={faBuilding}>{d.company && <Link className="text-indigo-600 hover:underline" href={`/companies/${d.company.id}`}>{d.company.name}</Link>}</InfoRow>
-              <InfoRow label="Contact" icon={faUser}>{d.contact && <Link className="text-indigo-600 hover:underline" href={`/contacts/${d.contact.id}`}>{d.contact.firstName} {d.contact.lastName}</Link>}</InfoRow>
-              <InfoRow label="Owner" icon={faUserTie}>{d.owner.name}</InfoRow>
-              <InfoRow label="Expected close" icon={faCalendarCheck}>{d.expectedCloseDate && formatDate(d.expectedCloseDate)}</InfoRow>
-              <InfoRow label="Closed" icon={faFlagCheckered}>{d.closedAt && formatDate(d.closedAt)}</InfoRow>
-              <InfoRow label="Created" icon={faCalendarDay}>{formatDate(d.createdAt)}</InfoRow>
-            </dl>
-          </Card>
-
-          <Card title="Stage history" icon={faClockRotateLeft}>
-            <ol className="relative space-y-4 border-l border-slate-200 pl-4">
-              {d.history.map((h) => (
-                <li key={h.id} className="relative text-sm">
-                  <span className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full bg-indigo-500" />
-                  <div className="text-slate-900">
-                    {h.fromStage ? <>{STAGE_LABEL[h.fromStage]} &rarr; <strong>{STAGE_LABEL[h.toStage]}</strong></> : <>Created as <strong>{STAGE_LABEL[h.toStage]}</strong></>}
-                  </div>
-                  <div className="text-xs text-slate-500">{h.changedBy.name} - {formatDateTime(h.changedAt)}</div>
-                </li>
-              ))}
-            </ol>
-          </Card>
-        </div>
+    <div className="px-[18px] pb-16 pt-3.5">
+      <div className="flex items-center gap-2 text-xs text-slate-500">
+        <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5">
+          <Link href={listHref} className="hover:text-slate-900 hover:underline">Deals</Link>
+          <span aria-hidden>/</span>
+          <span className="truncate text-slate-900">{d.title}</span>
+        </nav>
+        <Link href={listHref} aria-label="Close deal detail" className="press ml-auto grid size-6 shrink-0 place-items-center rounded text-slate-500 hover:bg-slate-100 max-[1099px]:hidden">
+          <Icon icon={faXmark} />
+        </Link>
       </div>
 
-      <DealFormModal open={editing} deal={d} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); deal.reload(); }} />
+      <div className="mt-2.5 min-w-0">
+        <h1 className="break-words text-[17px] font-semibold leading-tight text-slate-900">{d.title}</h1>
+        <p className="mt-0.5 text-slate-500">{d.company?.name ?? d.lead.name}{archived && <> <Badge tone="yellow">Archived</Badge></>}</p>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <StageControl dealId={d.id} title={d.title} stage={d.stage} onChanged={changed} />
+        <span className="flex-1" />
+        <Button size="sm" variant="secondary" icon={faPen} onClick={() => setEditing(true)}>Edit</Button>
+        {archived ? (
+          <Button size="sm" variant="secondary" icon={faRotateLeft} disabled={busy} onClick={() => setArchived(false)}>Restore</Button>
+        ) : (
+          <Button size="sm" variant="secondary" icon={faBoxArchive} onClick={() => setConfirming(true)}>Archive</Button>
+        )}
+      </div>
+      {actionError && <div className="mt-2"><Alert>{actionError}</Alert></div>}
+
+      <div className="mt-4 grid grid-cols-2 gap-3 border-y border-slate-200 py-3">
+        <Fact label="Value">{formatMoney(d.value)}</Fact>
+        <Fact label={closed ? "Closed" : "Expected close"} warn={overdue}>
+          {closed && d.closedAt ? formatDate(d.closedAt) : d.expectedCloseDate ? `${formatDate(d.expectedCloseDate)}${overdue ? ", overdue" : ""}` : null}
+        </Fact>
+        <Fact label="Owner">{d.owner.name}</Fact>
+        <Fact label="Lead"><Link className={link} href={`/leads/${d.lead.id}`}>{d.lead.name}</Link></Fact>
+        <Fact label="Company">{d.company && <Link className={link} href={`/companies/${d.company.id}`}>{d.company.name}</Link>}</Fact>
+        <Fact label="Contact">{d.contact && <Link className={link} href={`/contacts/${d.contact.id}`}>{d.contact.firstName} {d.contact.lastName}</Link>}</Fact>
+      </div>
+
+      <section className="mt-4">
+        <h2 className="flex min-h-[26px] items-center text-sm font-semibold">Stage history<span className="ml-1.5 font-normal text-slate-400">{d.history.length}</span></h2>
+        <ul>
+          {d.history.map((h) => (
+            <li key={h.id} className="grid grid-cols-[1fr_auto] gap-2.5 border-b border-slate-100 py-[7px] text-slate-700 last:border-b-0">
+              <span>{h.fromStage ? `${STAGE_LABEL[h.fromStage]} to ${STAGE_LABEL[h.toStage]}` : `Created as ${STAGE_LABEL[h.toStage]}`}</span>
+              <span className="whitespace-nowrap text-xs text-slate-400">{h.changedBy.name}, {formatRelative(h.changedAt)}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <div className="mt-4 space-y-4">
+        <TasksCard tasks={d.tasks} link={{ dealId: d.id }} onChanged={changed} />
+        <ActivityFeed activities={d.activities} parent={{ dealId: d.id }} onAdded={deal.reload} />
+      </div>
+
+      <DealFormModal open={editing} deal={d} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); toast("Deal saved"); changed(); }} />
       <ConfirmDialog
         open={confirming}
-        title="Archive deal"
-        message={`Archive "${d.title}"? It will be hidden from the deals list, but you can restore it later${me.role === "ADMIN" ? "" : " from the archived view"}.`}
-        confirmLabel="Archive" confirmIcon={faBoxArchive}
+        title="Archive this deal?"
+        message={`${d.title} will be removed from the deals table and board. You can restore it from the archived view.`}
+        confirmLabel="Archive"
         busy={busy}
-        onConfirm={toggleArchive}
+        onConfirm={() => setArchived(true)}
         onCancel={() => setConfirming(false)}
       />
     </div>

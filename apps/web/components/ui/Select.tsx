@@ -1,28 +1,35 @@
-import type { SelectHTMLAttributes } from "react";
+import { useId, type SelectHTMLAttributes } from "react";
+import { faChevronDown } from "@fortawesome/free-solid-svg-icons";
+import { Field, fieldClass } from "./Input";
+import { Icon } from "./Icon";
 
 interface Props extends SelectHTMLAttributes<HTMLSelectElement> {
   label?: string;
+  hint?: string;
+  error?: string | null;
   options: { value: string; label: string }[];
 }
 
-export function Select({ label, options, className = "", ...rest }: Props) {
-  const select = (
-    <select
-      {...rest}
-      className={`block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 ${className}`}
-    >
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-    </select>
-  );
-  if (!label) return select;
+export function Select({ label, hint, error, options, id, className = "", ...rest }: Props) {
+  const auto = useId();
+  const fid = id ?? auto;
   return (
-    <label className="block text-sm font-medium text-slate-700">
-      <span className="mb-1 block">{label}</span>
-      {select}
-    </label>
+    <Field label={label} hint={hint} error={error} id={fid}>
+      <span className="relative block">
+        <select
+          id={fid}
+          aria-invalid={error ? true : undefined}
+          {...rest}
+          className={`${/(^|\s)h-/.test(className) ? "" : "h-[30px]"} appearance-none pr-7 ${fieldClass} ${className}`}
+        >
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+        <Icon icon={faChevronDown} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-slate-400" />
+      </span>
+    </Field>
   );
 }

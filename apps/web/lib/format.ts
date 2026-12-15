@@ -45,3 +45,49 @@ const pad = (n: number) => String(n).padStart(2, "0");
 export const toLocalInput = (d: Date) =>
   `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 export const fromLocalInput = (v: string) => new Date(v).toISOString();
+
+export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+
+/** Due dates / calendar days: Today, Tomorrow, in 3 days, 2 days ago; absolute date after a week. */
+export function formatDay(iso: string, now = new Date()): string {
+  const days = Math.round((startOfDay(new Date(iso)) - startOfDay(now)) / 86_400_000);
+  if (days === 0) return "Today";
+  if (days === 1) return "Tomorrow";
+  if (days === -1) return "Yesterday";
+  if (days > 1 && days <= 7) return `in ${days} days`;
+  if (days < -1 && days >= -7) return `${-days} days ago`;
+  return formatDate(iso);
+}
+
+/** Timestamps: 5 min ago, 3 hours ago, yesterday, 4 days ago; absolute date after a week. */
+export function formatRelative(iso: string, now = new Date()): string {
+  const ms = now.getTime() - new Date(iso).getTime();
+  const min = Math.floor(ms / 60_000);
+  if (min < 1) return "just now";
+  if (min < 60) return `${min} min ago`;
+  const hours = Math.floor(min / 60);
+  if (hours < 24) return `${plural(hours, "hour")} ago`;
+  const days = Math.round((startOfDay(now) - startOfDay(new Date(iso))) / 86_400_000);
+  if (days === 1) return "yesterday";
+  if (days <= 7) return `${days} days ago`;
+  return formatDate(iso);
+}
+
+/** Dot colours for lead statuses and deal stages (colour is never used for borders or strips). */
+export const STATUS_COLOR: Record<LeadStatus, string> = {
+  NEW: "#94a3b8", CONTACTED: "#3b82f6", QUALIFIED: "#10b981", CONVERTED: "#6366f1", LOST: "#f43f5e",
+};
+export const STAGE_COLOR: Record<DealStage, string> = {
+  NEW_OPPORTUNITY: "#94a3b8", IN_DISCUSSION: "#3b82f6", PROPOSAL: "#f59e0b", NEGOTIATION: "#8b5cf6", WON: "#10b981", LOST: "#f43f5e",
+};
+
+/** Initials for avatars: "Sara Haddad" -> "SH". */
+export const initials = (name: string) => name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+
+/** "Overdue, 2 days ago" / "Overdue, yesterday" for a past due date. */
+export function formatOverdue(iso: string, now = new Date()): string {
+  const d = formatDay(iso, now);
+  return `Overdue, ${d === "Today" || d === "Yesterday" ? d.toLowerCase() : d}`;
+}

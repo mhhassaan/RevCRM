@@ -1,23 +1,40 @@
 "use client";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { api, ApiError } from "@/lib/api";
+import { Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
+import { faPlus } from "@fortawesome/free-solid-svg-icons";
+import { api } from "@/lib/api";
 import type { Paginated, User } from "@/lib/types";
 import { useCurrentUser } from "@/components/AppShell";
-import { Badge, Button, Input, Modal, Pagination, Table, TBody, Td, Th, THead } from "@/components/ui";
-import { faCircleCheck, faCircleMinus, faUser, faUserCheck, faUserPlus, faUserShield, faUserSlash, faXmark } from "@fortawesome/free-solid-svg-icons";
+import { Page } from "@/components/Page";
+import { PageHeader } from "@/components/PageHeader";
+import { Alert, Badge, Button, ConfirmDialog, EmptyState, Input, Modal, Pagination, Table, Tooltip, TBody, Td, Th, THead, useToast } from "@/components/ui";
+import { errText } from "@/lib/errors";
+import { initials } from "@/lib/format";
+import { useOnNewParam } from "@/lib/hooks";
 
-const errText = (e: unknown) => (e instanceof ApiError ? e.messages.join(" ") : "Something went wrong");
+const PAGE_SIZE = 10;
 
 export default function UsersPage() {
+  return (
+    <Suspense>
+      <Users />
+    </Suspense>
+  );
+}
+
+function Users() {
   const me = useCurrentUser();
+  const toast = useToast();
   const [result, setResult] = useState<Paginated<User> | null>(null);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [target, setTarget] = useState<User | null>(null); // user pending activate / deactivate confirmation
+  const [busy, setBusy] = useState(false);
+  useOnNewParam(() => setShowCreate(true));
 
   const load = useCallback(() => {
-    api<Paginated<User>>("/users", { query: { search, page, pageSize: 10 } })
+    api<Paginated<User>>("/users", { query: { search, page, pageSize: PAGE_SIZE } })
       .then((r) => { setResult(r); setError(null); })
       .catch((e) => setError(errText(e)));
   }, [search, page]);
@@ -30,66 +47,93 @@ export default function UsersPage() {
   }, [load, me.role]);
 
   if (me.role !== "ADMIN") {
-    return <p className="text-sm text-slate-600">Only administrators can manage users.</p>;
+    return <Page><PageHeader title="Users" /><p className="text-slate-600">Only administrators can manage users.</p></Page>;
   }
 
-  async function toggle(u: User) {
+  async function confirmToggle() {
+    if (!target) return;
+    setBusy(true);
     try {
-      await api(`/users/${u.id}/status`, { method: "PATCH", body: { isActive: !u.isActive } });
+      await api(`/users/${target.id}/status`, { method: "PATCH", body: { isActive: !target.isActive } });
+      toast(`${target.name} ${target.isActive ? "deactivated" : "activated"}`);
+      setTarget(null);
       load();
     } catch (e) {
       setError(errText(e));
+      setTarget(null);
+    } finally {
+      setBusy(false);
     }
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold text-slate-900">Users</h1>
-        <Button onClick={() => setShowCreate(true)} icon={faUserPlus}>New user</Button>
+    <Page>
+      <PageHeader title="Users" actions={<Button icon={faPlus} onClick={() => setShowCreate(true)}>New user</Button>} />
+      <div className="mb-3 flex items-center gap-3">
+        <div className="w-64">
+          <Input aria-label="Search users" placeholder="Search name or email" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
+        </div>
+        {result && <span className="text-xs text-slate-500">{result.meta.total} {result.meta.total === 1 ? "user" : "users"}</span>}
       </div>
-      <div className="max-w-xs">
-        <Input placeholder="Search name or email" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
-      </div>
-      {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      {error && <div className="mb-3"><Alert>{error}</Alert></div>}
 
       <Table>
         <THead>
-          <tr><Th>Name</Th><Th>Email</Th><Th>Role</Th><Th>Status</Th><Th /></tr>
+          <tr><Th>Name</Th><Th>Email</Th><Th>Role</Th><Th>Status</Th><Th className="text-right">Actions</Th></tr>
         </THead>
         <TBody>
-          {result?.data.map((u) => (
-            <tr key={u.id}>
-              <Td className="font-medium text-slate-900">{u.name}</Td>
-              <Td>{u.email}</Td>
-              <Td><Badge tone={u.role === "ADMIN" ? "purple" : "blue"} icon={u.role === "ADMIN" ? faUserShield : faUser}>{u.role === "ADMIN" ? "Admin" : "Sales rep"}</Badge></Td>
-              <Td><Badge tone={u.isActive ? "green" : "gray"} icon={u.isActive ? faCircleCheck : faCircleMinus}>{u.isActive ? "Active" : "Inactive"}</Badge></Td>
-              <Td className="text-right">
-                <Button
-                  size="sm"
-                  variant={u.isActive ? "danger" : "secondary"}
-                  icon={u.isActive ? faUserSlash : faUserCheck}
-                  disabled={u.id === me.id} // API also blocks self-deactivation
-                  onClick={() => toggle(u)}
-                >
-                  {u.isActive ? "Deactivate" : "Activate"}
-                </Button>
-              </Td>
-            </tr>
-          ))}
-          {result && result.data.length === 0 && (
-            <tr><Td className="text-center text-slate-500">No users found.</Td></tr>
-          )}
+          {result?.data.map((u) => {
+            const self = u.id === me.id; // the API also blocks self-deactivation
+            const button = (
+              <Button size="sm" variant="secondary" disabled={self} onClick={() => setTarget(u)}>
+                {u.isActive ? "Deactivate" : "Activate"}
+              </Button>
+            );
+            return (
+              <tr key={u.id}>
+                <Td>
+                  <span className="inline-flex items-center gap-2.5">
+                    <span className="grid size-7 shrink-0 place-items-center rounded-full bg-slate-100 text-[11px] font-semibold text-slate-700">{initials(u.name)}</span>
+                    <span className="font-medium text-slate-900">{u.name}</span>
+                    {self && <Badge>You</Badge>}
+                  </span>
+                </Td>
+                <Td className="text-slate-500">{u.email}</Td>
+                <Td>{u.role === "ADMIN" ? "Admin" : "Sales rep"}</Td>
+                <Td><Badge tone={u.isActive ? "green" : "gray"} dot>{u.isActive ? "Active" : "Inactive"}</Badge></Td>
+                <Td className="text-right">
+                  <span className="inline-flex justify-end">
+                    {self ? <Tooltip content="You cannot deactivate your own account">{button}</Tooltip> : button}
+                  </span>
+                </Td>
+              </tr>
+            );
+          })}
         </TBody>
       </Table>
-      {result && <Pagination page={result.meta.page} totalPages={result.meta.totalPages} total={result.meta.total} onChange={setPage} />}
+      {result && result.data.length === 0 && <EmptyState title="No users found" hint="Try a different search." />}
+      {result && <Pagination page={result.meta.page} totalPages={result.meta.totalPages} total={result.meta.total} pageSize={PAGE_SIZE} onChange={setPage} />}
 
-      <CreateUserModal open={showCreate} onClose={() => setShowCreate(false)} onCreated={() => { setShowCreate(false); setPage(1); load(); }} />
-    </div>
+      <CreateUserModal
+        open={showCreate}
+        onClose={() => setShowCreate(false)}
+        onCreated={(name) => { setShowCreate(false); setPage(1); load(); toast(`User created: ${name}`); }}
+      />
+      <ConfirmDialog
+        open={!!target}
+        danger={!!target?.isActive}
+        busy={busy}
+        title={target ? `${target.isActive ? "Deactivate" : "Activate"} ${target.name}?` : ""}
+        message={target?.isActive ? `${target.name} will no longer be able to sign in. Their records stay assigned to them.` : `${target?.name} will be able to sign in again.`}
+        confirmLabel={target?.isActive ? "Deactivate" : "Activate"}
+        onConfirm={confirmToggle}
+        onCancel={() => setTarget(null)}
+      />
+    </Page>
   );
 }
 
-function CreateUserModal({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: () => void }) {
+function CreateUserModal({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (name: string) => void }) {
   const [form, setForm] = useState({ name: "", email: "", password: "" });
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -101,8 +145,9 @@ function CreateUserModal({ open, onClose, onCreated }: { open: boolean; onClose:
     setError(null);
     try {
       await api("/users", { method: "POST", body: form });
+      const name = form.name;
       setForm({ name: "", email: "", password: "" });
-      onCreated();
+      onCreated(name);
     } catch (err) {
       setError(errText(err)); // e.g. duplicate email (409) or short password (400)
     } finally {
@@ -111,15 +156,15 @@ function CreateUserModal({ open, onClose, onCreated }: { open: boolean; onClose:
   }
 
   return (
-    <Modal open={open} title="New sales user" onClose={onClose}>
-      <form onSubmit={submit} className="space-y-4">
+    <Modal open={open} title="New user" onClose={onClose}>
+      <form onSubmit={submit} className="flex flex-col gap-2.5">
         <Input label="Name" required value={form.name} onChange={set("name")} />
         <Input label="Email" type="email" required value={form.email} onChange={set("email")} />
-        <Input label="Password (min 8 characters)" type="password" required minLength={8} autoComplete="new-password" value={form.password} onChange={set("password")} />
-        {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={onClose} icon={faXmark}>Cancel</Button>
-          <Button type="submit" disabled={saving} icon={faUserPlus}>{saving ? "Creating..." : "Create user"}</Button>
+        <Input label="Temporary password" type="password" required minLength={8} autoComplete="new-password" hint="At least 8 characters. New users are created as sales reps." value={form.password} onChange={set("password")} />
+        {error && <Alert>{error}</Alert>}
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button type="submit" disabled={saving}>{saving ? "Creating..." : "Create user"}</Button>
         </div>
       </form>
     </Modal>

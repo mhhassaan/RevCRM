@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { pageArgs, paginated } from '../common/dto/pagination.dto';
+import { ownerScope } from '../common/utils/ownership';
 import { DealsService } from '../deals/deals.service';
 import { LeadsService } from '../leads/leads.service';
 import { CreateActivityDto } from './dto/create-activity.dto';
@@ -41,5 +42,28 @@ export class ActivitiesService {
       this.prisma.activity.count({ where }),
     ]);
     return paginated(rows, total, q.page, q.pageSize);
+  }
+
+  /**
+   * Dashboard feed. Same visibility as the parents: a rep sees activities on leads/deals they own,
+   * admin sees all. Activities on archived records are left out.
+   */
+  recent(limit: number, user: AuthUser) {
+    const scope = ownerScope(user);
+    return this.prisma.activity.findMany({
+      where: {
+        OR: [
+          { lead: { ...scope, archivedAt: null } },
+          { deal: { ...scope, archivedAt: null } },
+        ],
+      },
+      include: {
+        ...include,
+        lead: { select: { id: true, name: true, companyName: true } },
+        deal: { select: { id: true, title: true } },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      take: limit,
+    });
   }
 }

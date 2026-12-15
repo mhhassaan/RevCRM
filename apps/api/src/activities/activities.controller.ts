@@ -4,6 +4,7 @@ import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorat
 import { ActivitiesService } from './activities.service';
 import { CreateActivityDto } from './dto/create-activity.dto';
 import { ListActivitiesDto } from './dto/list-activities.dto';
+import { RecentActivitiesDto } from './dto/recent-activities.dto';
 import { ApiErrors } from '../common/dto/error-response.dto';
 
 @ApiTags('activities')
@@ -18,6 +19,13 @@ export class ActivitiesController {
   @ApiOperation({ summary: 'Activity feed of one lead or deal (leadId or dealId), newest first, paginated' })
   list(@Query() q: ListActivitiesDto, @CurrentUser() user: AuthUser) {
     return this.activities.list(q, user);
+  }
+
+  @Get('recent')
+  @ApiOkResponse()
+  @ApiOperation({ summary: 'Latest activities across the leads and deals you can see (admin: all, rep: own), newest first' })
+  recent(@Query() q: RecentActivitiesDto, @CurrentUser() user: AuthUser) {
+    return this.activities.recent(q.limit, user);
   }
 
   @Post()
