@@ -21,7 +21,7 @@ This file is the single source of truth for how the project is built. Every phas
 - **Monorepo:** npm workspaces — `apps/api`, `apps/web`.
 - **API:** NestJS + TypeScript, Prisma ORM, PostgreSQL, `class-validator`/`class-transformer`, `@nestjs/swagger` (served at `/api/docs`), `@nestjs/jwt` + `passport-jwt`, `bcryptjs` (cost 10), Jest + Supertest.
 - **Web:** Next.js (App Router) + TypeScript + Tailwind CSS. No heavy component library; small in-house components.
-- **AI:** OpenAI Chat Completions API via `fetch` behind an `AiProvider` interface (easy to mock / swap).
+- **AI:** DeepSeek Chat Completions API (OpenAI-compatible, `https://api.deepseek.com/chat/completions`, model `deepseek-chat`) via `fetch` behind an `AiProvider` interface (easy to mock / swap).
 
 ## API conventions
 - Global prefix `/api`. REST resources: `/api/auth`, `/api/users`, `/api/leads`, `/api/companies`, `/api/contacts`, `/api/deals`, `/api/tasks`, `/api/activities`, `/api/dashboard`, `/api/ai`.
@@ -68,11 +68,11 @@ Rule `LEAD_QUALIFIED_FOLLOW_UP`: when a lead's status changes to `QUALIFIED` (fr
 ## AI (Phase 5)
 - `POST /api/ai/leads/:id/summary` and `POST /api/ai/leads/:id/email-draft` (body: optional `tone`, `purpose`). Ownership-checked like the lead.
 - Only minimal context is sent: lead name, company, status, priority, source, notes, recent activity notes, deal titles/stages/values. **No email address or phone number** is sent.
-- Prompt instructs: use only given facts, say "unknown" rather than invent. Email draft requested as JSON `{subject, body}`; response validated, invalid/empty → 502 with a clear message. 20s timeout → 504. Missing `OPENAI_API_KEY` → 503.
+- Prompt instructs: use only given facts, say "unknown" rather than invent. Email draft requested as JSON `{subject, body}`; response validated, invalid/empty → 502 with a clear message. 20s timeout → 504. Missing `DEEPSEEK_API_KEY` → 503.
 - AI output is returned to the UI only; it never writes to CRM records. The user edits the draft and copies it.
 
 ## Env vars
-API: `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `PORT` (4000), `WEB_ORIGIN`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `AI_TIMEOUT_MS`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`.
+API: `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `PORT` (4000), `WEB_ORIGIN`, `DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL`, `DEEPSEEK_MODEL`, `AI_TIMEOUT_MS`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`.
 Web: `API_URL` (http://localhost:4000).
 Tests use `DATABASE_URL` pointed at a separate `crm_test` database (`apps/api/.env.test`).
 
