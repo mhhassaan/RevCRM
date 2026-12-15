@@ -177,4 +177,4 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 | CSV export | ✅ `/leads|deals|tasks|contacts|companies/export`, shared filter builders, formula-injection protection |
 | CSV import | ➖ not implemented (export only) |
 | Lead scoring | ➖ |
-| Dashboard charts (the dashboard uses cards, bars and tables) | ➖ |
+| Sales trend charts | ✅ `GET /dashboard/trends` (`api/dashboard/trends.ts`), `web/components/charts/BarChart.tsx`; unit `trends.spec.ts`, e2e `dashboard.e2e-spec.ts` |

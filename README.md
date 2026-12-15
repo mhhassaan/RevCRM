@@ -22,6 +22,7 @@ Built as an internship project: NestJS + Prisma + PostgreSQL API, Next.js web ap
 - **CSV export:** an "Export CSV" button on Leads, Deals (table view), Tasks, Contacts and Companies downloads exactly the rows the current filters show (max 5,000). **Import is not implemented** (export only).
 - **Tasks & activities:** tasks with due dates (Upcoming / Overdue / All tabs, complete/cancel/reopen), notes/calls/emails/meetings logged on leads and deals.
 - **Dashboard:** date-range filter (presets or custom), new leads, won value/count, win rate, lead status breakdown, open pipeline by stage, pending/overdue tasks, recent activity feed, per-rep table; admin sees everything, a rep sees only their own numbers.
+- **Sales trend charts:** the dashboard has two hand-written SVG bar charts, Won revenue and New leads, bucketed per day (range up to 31 days), ISO week (up to 26 weeks) or month, following the date range and the rep filter. `GET /api/dashboard/trends` uses the same range parsing, UTC days and role scoping as the summary; the sum of the won bars equals "Won in range". Hover or use the arrow keys for exact values; a hidden table gives screen readers every bucket.
 - **Interface:** collapsible sidebar (button or `[`), list and detail side by side for leads, deals, contacts and companies (J/K to move, Enter to open, `/` to search), and a Ctrl/Cmd+K command palette to find any record, create one or jump to a page. Filters and pagination live in the URL, so reloads and shared links keep them.
 - **AI assistant:** lead summary with suggested follow-ups, and an editable email draft (purpose/tone/instructions). Nothing is sent and no CRM record is changed by AI.
 - **Automation:** lead becomes *Qualified* -> follow-up task due in 2 days, created once per lead, atomically and safe against duplicate/concurrent requests.
@@ -326,11 +327,13 @@ List endpoints return `{ "data": [...], "meta": { "page", "pageSize", "total", "
 
 **Validation and errors.** A global `ValidationPipe` with `whitelist` and `forbidNonWhitelisted` rejects unknown fields (no mass-assignment) and transforms types; route ids are validated with `ParseUUIDPipe`. One exception filter produces the same body for every error, maps Prisma errors (`P2025` -> 404, `P2002` -> 409, `P2003` -> 400), and turns unknown errors into a generic 500 with **no stack trace** in the response.
 
+**Trend charts.** Buckets are computed in PostgreSQL (`date_trunc` on the UTC timestamps, two parameterised `$queryRaw` queries for the whole range), then merged into a zero-filled list so every bucket exists. Edge buckets are clipped to the selected range, and ranges needing more than 400 buckets are rejected. No chart library: two small SVG components keep the bundle small and match the UI.
+
 **Money.** Deal values are `Decimal(12,2)` in PostgreSQL (no floating-point rounding errors) with a `CHECK (value >= 0)`; the API converts them to numbers for JSON.
 
 ## Optional features not implemented
 
-CSV **import** (export is done), lead scoring and dashboard charts were out of scope (the dashboard uses cards, bars and tables).
+CSV **import** (export is done) and lead scoring were out of scope.
 
 ## Troubleshooting
 
