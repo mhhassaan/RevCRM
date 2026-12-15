@@ -19,8 +19,9 @@ export const CSV_EOL = '\r\n';
  * CSV / formula injection (OWASP "CSV Injection"): when a cell that starts with `=`, `+`, `-`, `@`,
  * a tab or a carriage return is opened in Excel / LibreOffice / Sheets it can be evaluated as a
  * formula (e.g. a lead named `=HYPERLINK("http://evil",...)`). User-controlled text ends up in
- * these files, so we neutralise it by prefixing a single quote, which spreadsheets treat as
- * "this is text" (and display without the quote). Only STRING cells are touched: numbers are
+ * these files, so we neutralise it by prefixing a single quote (OWASP's recommendation), which
+ * stops the cell being evaluated. Trade-off: the quote stays visible in the exported cell, e.g. a
+ * phone number "+1555..." exports as "'+1555...". Only STRING cells are touched: numbers are
  * written as-is (values here are never negative, and a number is never a formula).
  */
 const FORMULA_START = /^[=+\-@\t\r]/;
