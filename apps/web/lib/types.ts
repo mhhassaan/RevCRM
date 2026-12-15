@@ -60,6 +60,71 @@ export interface Lead {
   company: IdName | null;
 }
 
+// ---------- Deals, tasks, activities (Phase 3) ----------
+export type TaskStatus = "PENDING" | "COMPLETED" | "CANCELLED";
+export type ActivityType = "NOTE" | "CALL" | "EMAIL" | "MEETING";
+
+export interface ActivityItem {
+  id: string;
+  type: ActivityType;
+  body: string;
+  createdAt: string;
+  author: IdName;
+}
+
+/** Task as embedded in lead / deal / contact detail responses. */
+export interface TaskLite {
+  id: string;
+  title: string;
+  description?: string | null;
+  status: TaskStatus;
+  dueDate: string;
+  assignee: IdName;
+}
+
+/** Task as returned by /api/tasks (list + create + update). */
+export interface Task extends TaskLite {
+  completedAt: string | null;
+  assigneeId: string;
+  isOverdue: boolean;
+  lead: IdName | null;
+  deal: { id: string; title: string } | null;
+  contact: IdName | null; // name = "First Last"
+}
+
+export interface Deal {
+  id: string;
+  title: string;
+  value: number;
+  expectedCloseDate: string | null;
+  stage: DealStage;
+  leadId: string;
+  companyId: string | null;
+  contactId: string | null;
+  ownerId: string;
+  closedAt: string | null;
+  archivedAt: string | null;
+  createdAt: string;
+  lead: IdName;
+  company: IdName | null;
+  owner: IdName;
+}
+
+export interface StageHistoryEntry {
+  id: string;
+  fromStage: DealStage | null;
+  toStage: DealStage;
+  changedAt: string;
+  changedBy: IdName;
+}
+
+export interface DealDetail extends Deal {
+  contact: { id: string; firstName: string; lastName: string; email: string | null } | null;
+  history: StageHistoryEntry[];
+  activities: ActivityItem[];
+  tasks: TaskLite[];
+}
+
 export interface DealSummary {
   id: string;
   title: string;
@@ -71,14 +136,8 @@ export interface DealSummary {
 export interface LeadDetail extends Lead {
   contact: { id: string; firstName: string; lastName: string; email: string | null } | null;
   deals: DealSummary[];
-  activities: { id: string; type: "NOTE" | "CALL" | "EMAIL" | "MEETING"; body: string; createdAt: string; author: IdName }[];
-  tasks: {
-    id: string;
-    title: string;
-    status: "PENDING" | "COMPLETED" | "CANCELLED";
-    dueDate: string;
-    assignee: IdName;
-  }[];
+  activities: ActivityItem[];
+  tasks: TaskLite[];
 }
 
 export interface Company {
@@ -132,6 +191,7 @@ export interface Contact {
 
 export interface ContactDetail extends Contact {
   createdBy: IdName;
+  tasks: TaskLite[];
   leads: LeadSummary[];
   deals: DealSummary[];
   canEdit: boolean;

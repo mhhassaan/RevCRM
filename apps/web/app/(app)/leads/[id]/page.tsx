@@ -2,14 +2,17 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
-import { PriorityBadge, StageBadge, StatusBadge } from "@/components/crm/badges";
+import { PriorityBadge, StatusBadge } from "@/components/crm/badges";
+import { ActivityFeed } from "@/components/crm/ActivityFeed";
+import { DealsCard } from "@/components/crm/DealsCard";
+import { TasksCard } from "@/components/crm/TasksCard";
 import { InfoRow } from "@/components/crm/DetailBits";
 import { LeadForm } from "@/components/crm/LeadForm";
 import { useCurrentUser } from "@/components/AppShell";
 import { Alert, Badge, Button, Card, ConfirmDialog, Loading, Modal } from "@/components/ui";
 import { api } from "@/lib/api";
 import { errText } from "@/lib/errors";
-import { formatDate, formatMoney, SOURCE_LABEL } from "@/lib/format";
+import { formatDate, SOURCE_LABEL } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { LeadDetail } from "@/lib/types";
 
@@ -97,46 +100,9 @@ export default function LeadDetailPage() {
             )}
           </Card>
 
-          <Card title={`Deals (${l.deals.length})`}>
-            {l.deals.length === 0 ? <p className="text-sm text-slate-500">No deals for this lead yet.</p> : (
-              <ul className="divide-y divide-slate-100">
-                {l.deals.map((d) => (
-                  <li key={d.id} className="flex items-center justify-between py-2 text-sm">
-                    <span className="text-slate-900">{d.title}</span>
-                    <span className="flex items-center gap-3"><span className="text-slate-600">{formatMoney(d.value)}</span><StageBadge stage={d.stage} /></span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-
-          <Card title={`Tasks (${l.tasks.length})`}>
-            {l.tasks.length === 0 ? <p className="text-sm text-slate-500">No tasks yet.</p> : (
-              <ul className="divide-y divide-slate-100">
-                {l.tasks.map((t) => (
-                  <li key={t.id} className="flex items-center justify-between py-2 text-sm">
-                    <span className={t.status === "PENDING" ? "text-slate-900" : "text-slate-400 line-through"}>{t.title}</span>
-                    <span className="text-slate-500">{t.assignee.name} - due {formatDate(t.dueDate)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-
-          <Card title={`Activity (${l.activities.length})`}>
-            {l.activities.length === 0 ? <p className="text-sm text-slate-500">No activity recorded yet.</p> : (
-              <ul className="space-y-3">
-                {l.activities.map((a) => (
-                  <li key={a.id} className="text-sm">
-                    <div className="flex items-center gap-2 text-xs text-slate-500">
-                      <Badge>{a.type}</Badge> {a.author.name} - {formatDate(a.createdAt)}
-                    </div>
-                    <p className="mt-1 whitespace-pre-wrap text-slate-800">{a.body}</p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
+          <DealsCard deals={l.deals} leadId={l.id} canCreate={!archived} onChanged={lead.reload} />
+          <TasksCard tasks={l.tasks} link={{ leadId: l.id }} onChanged={lead.reload} />
+          <ActivityFeed activities={l.activities} parent={{ leadId: l.id }} onAdded={lead.reload} />
         </div>
 
         <div>

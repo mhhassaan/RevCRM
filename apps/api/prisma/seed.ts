@@ -1,7 +1,7 @@
 // Synthetic demo data. Idempotent: wipes every table (FK-safe order) then recreates.
 import 'dotenv/config';
 import {
-  PrismaClient, Role, LeadStatus, LeadSource, Priority, DealStage, TaskStatus, ActivityType, TaskSource,
+  PrismaClient, Lead, Role, LeadStatus, LeadSource, Priority, DealStage, TaskStatus, ActivityType, TaskSource,
 } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 
@@ -82,7 +82,7 @@ async function main() {
   const priorities = Object.values(Priority);
   const firstNames = ['Adam','Bella','Chris','Dina','Elias','Farah','Gus','Hana','Ivan','Jade','Kyle','Lena','Marc','Nina','Omid'];
   const lastNames = ['Stone','Rivera','Khan','Novak','Silva','Park','Moreau','Haddad','Weber','Lopez'];
-  const leads = [];
+  const leads: Lead[] = [];
   for (let i = 0; i < 30; i++) {
     const name = `${firstNames[i % 15]} ${lastNames[(i * 3) % 10]}`;
     const co = companies[i % companies.length];
@@ -107,18 +107,24 @@ async function main() {
     );
   }
 
-  // 6. Deals (12) with stage history. Needs owned, non-archived leads.
-  const dealStages = [
-    DealStage.NEW_OPPORTUNITY, DealStage.NEW_OPPORTUNITY, DealStage.IN_DISCUSSION, DealStage.IN_DISCUSSION,
-    DealStage.PROPOSAL, DealStage.PROPOSAL, DealStage.NEGOTIATION, DealStage.NEGOTIATION,
-    DealStage.WON, DealStage.WON, DealStage.WON, DealStage.LOST,
-  ];
+  // 6. Deals. Every owned QUALIFIED / CONVERTED lead gets one (so the pages look populated),
+  // plus two extra deals on CONTACTED leads. Leads that are unowned or archived are skipped.
   const flow = [DealStage.NEW_OPPORTUNITY, DealStage.IN_DISCUSSION, DealStage.PROPOSAL, DealStage.NEGOTIATION];
-  const ownedLeads = leads.filter((l) => l.ownerId && !l.archivedAt);
+  const eligible = leads.filter((l) => l.ownerId && !l.archivedAt);
+  const dealLeads = [
+    ...eligible.filter((l) => l.status === LeadStatus.QUALIFIED || l.status === LeadStatus.CONVERTED),
+    ...eligible.filter((l) => l.status === LeadStatus.CONTACTED).slice(0, 2),
+  ];
+  const dealStages = [
+    DealStage.NEW_OPPORTUNITY, DealStage.IN_DISCUSSION, DealStage.PROPOSAL, DealStage.NEGOTIATION,
+    DealStage.WON, DealStage.WON, DealStage.LOST, DealStage.NEGOTIATION,
+    DealStage.WON, DealStage.PROPOSAL, DealStage.WON, DealStage.IN_DISCUSSION,
+    DealStage.NEW_OPPORTUNITY, DealStage.NEW_OPPORTUNITY,
+  ];
   const deals = [];
-  for (let i = 0; i < dealStages.length; i++) {
-    const lead = ownedLeads[i * 2];
-    const stage = dealStages[i];
+  for (let i = 0; i < dealLeads.length; i++) {
+    const lead = dealLeads[i];
+    const stage = dealStages[i % dealStages.length];
     const closed = stage === DealStage.WON || stage === DealStage.LOST;
     const closedAt = closed ? daysFromNow(-(5 + i * 4)) : null; // within the last ~60 days
     const deal = await prisma.deal.create({
@@ -148,44 +154,61 @@ async function main() {
     }
   }
 
-  // 7. Tasks: overdue, due soon, later, completed
+  // 7. Tasks: overdue, due soon, later, completed.
+  // Every deal lead gets a lead task and a deal task; a few extra lead/contact tasks add variety.
   const taskTitles = ['Call to discuss requirements', 'Send proposal', 'Follow up on demo', 'Prepare contract', 'Schedule onsite meeting', 'Check in after trial'];
-  for (let i = 0; i < 18; i++) {
-    const lead = ownedLeads[i % ownedLeads.length];
-    const done = i % 6 === 5;
-    const offset = [-6, -2, 1, 3, 7, -1][i % 6]; // negative = overdue when still pending
-    await prisma.task.create({
+  const offsets = [-6, -2, 1, 3, 7, -1, 2, -4]; // negative = overdue when still pending
+  let n = 0;
+  const makeTask = (lead: (typeof leads)[number], link: { leadId?: string; dealId?: string; contactId?: string }) => {
+    const done = n % 6 === 5;
+    const task = prisma.task.create({
       data: {
-        title: `${taskTitles[i % taskTitles.length]} - ${lead.name}`,
-        description: i % 2 ? 'Auto-generated demo task.' : null,
-        dueDate: daysFromNow(offset),
-        status: done ? TaskStatus.COMPLETED : TaskStatus.PENDING,
+        title: `${taskTitles[n % taskTitles.length]} - ${lead.name}`,
+        description: n % 2 ? 'Demo task.' : null,
+        dueDate: daysFromNow(offsets[n % offsets.length]),
+        status: done ? TaskStatus.COMPLETED : n % 11 === 10 ? TaskStatus.CANCELLED : TaskStatus.PENDING,
         completedAt: done ? daysFromNow(-1) : null,
         assigneeId: lead.ownerId!, createdById: admin.id,
-        source: i === 3 ? TaskSource.AUTOMATION : TaskSource.MANUAL,
-        leadId: i % 3 === 2 ? null : lead.id,
-        dealId: i % 3 === 2 ? deals.find((d) => d.leadId === lead.id)?.id ?? null : null,
-        contactId: i % 3 === 2 && !deals.find((d) => d.leadId === lead.id) ? contacts[i % contacts.length].id : null,
+        source: n === 3 ? TaskSource.AUTOMATION : TaskSource.MANUAL,
+        ...link,
       },
     });
+    n++;
+    return task;
+  };
+  for (const deal of deals) {
+    const lead = dealLeads.find((l) => l.id === deal.leadId)!;
+    await makeTask(lead, { leadId: lead.id });
+    await makeTask(lead, { dealId: deal.id });
+  }
+  for (let i = 0; i < 6; i++) {
+    const lead = eligible[(i * 4) % eligible.length];
+    await makeTask(lead, i % 2 ? { contactId: contacts[(i * 3) % contacts.length].id } : { leadId: lead.id });
   }
 
-  // 8. Activity notes
+  // 8. Activity notes: every deal lead has notes on the lead, every deal has notes on the deal
   const kinds = Object.values(ActivityType);
   const bodies = ['Intro call went well.', 'Sent pricing overview by email.', 'Met on site, discussed timeline.', 'Left a voicemail.', 'Customer asked for a revised quote.'];
-  for (let i = 0; i < 24; i++) {
-    const lead = ownedLeads[i % ownedLeads.length];
-    const deal = i % 3 === 0 ? deals.find((d) => d.leadId === lead.id) : undefined;
-    await prisma.activity.create({
+  let a = 0;
+  const makeNote = (ownerId: string, parent: { leadId?: string; dealId?: string }) =>
+    prisma.activity.create({
       data: {
-        type: kinds[i % kinds.length], body: bodies[i % bodies.length],
-        leadId: deal ? null : lead.id, dealId: deal?.id ?? null,
-        authorId: lead.ownerId!, createdAt: daysFromNow(-(i % 20)),
+        type: kinds[a % kinds.length], body: bodies[a % bodies.length], ...parent,
+        authorId: ownerId, createdAt: daysFromNow(-((a++ * 3) % 25)),
       },
     });
+  for (const deal of deals) {
+    const lead = dealLeads.find((l) => l.id === deal.leadId)!;
+    await makeNote(lead.ownerId!, { leadId: lead.id });
+    await makeNote(lead.ownerId!, { leadId: lead.id });
+    await makeNote(lead.ownerId!, { dealId: deal.id });
+    await makeNote(lead.ownerId!, { dealId: deal.id });
+  }
+  for (const lead of eligible.filter((l) => l.status === LeadStatus.NEW || l.status === LeadStatus.CONTACTED).slice(0, 6)) {
+    await makeNote(lead.ownerId!, { leadId: lead.id });
   }
 
-  console.log(`Seeded: 3 users, ${companies.length} companies, ${contacts.length} contacts, ${leads.length} leads, ${deals.length} deals.`);
+  console.log(`Seeded: 3 users, ${companies.length} companies, ${contacts.length} contacts, ${leads.length} leads, ${deals.length} deals, ${n} tasks, ${a} activities.`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); }).finally(() => prisma.$disconnect());

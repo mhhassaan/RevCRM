@@ -7,6 +7,9 @@ import { UsersModule } from './users/users.module';
 import { LeadsModule } from './leads/leads.module';
 import { CompaniesModule } from './companies/companies.module';
 import { ContactsModule } from './contacts/contacts.module';
+import { DealsModule } from './deals/deals.module';
+import { TasksModule } from './tasks/tasks.module';
+import { ActivitiesModule } from './activities/activities.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 
@@ -20,6 +23,9 @@ import { RolesGuard } from './common/guards/roles.guard';
     LeadsModule,
     CompaniesModule,
     ContactsModule,
+    DealsModule,
+    TasksModule,
+    ActivitiesModule,
   ],
   providers: [
     // Order matters: authenticate first, then check roles

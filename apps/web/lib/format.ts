@@ -1,5 +1,5 @@
 // Display helpers: enum -> label / badge colour, dates.
-import type { DealStage, LeadSource, LeadStatus, Priority } from "./types";
+import type { ActivityType, DealStage, LeadSource, LeadStatus, Priority, TaskStatus } from "./types";
 
 export type Tone = "gray" | "green" | "red" | "blue" | "yellow" | "purple";
 
@@ -28,3 +28,20 @@ export const formatDate = (iso: string) =>
 
 export const formatMoney = (n: number) =>
   new Intl.NumberFormat(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
+
+export const formatDateTime = (iso: string) =>
+  new Date(iso).toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+
+export const TASK_STATUS_LABEL: Record<TaskStatus, string> = { PENDING: "Pending", COMPLETED: "Completed", CANCELLED: "Cancelled" };
+export const TASK_STATUS_TONE: Record<TaskStatus, Tone> = { PENDING: "blue", COMPLETED: "green", CANCELLED: "gray" };
+export const ACTIVITY_LABEL: Record<ActivityType, string> = { NOTE: "Note", CALL: "Call", EMAIL: "Email", MEETING: "Meeting" };
+
+/** Same rule as the API's `isOverdue`: only still-pending tasks can be overdue. */
+export const isTaskOverdue = (t: { status: TaskStatus; dueDate: string }) =>
+  t.status === "PENDING" && new Date(t.dueDate).getTime() < Date.now();
+
+/** <input type="datetime-local"> works in local time without a zone: convert to/from ISO. */
+const pad = (n: number) => String(n).padStart(2, "0");
+export const toLocalInput = (d: Date) =>
+  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+export const fromLocalInput = (v: string) => new Date(v).toISOString();

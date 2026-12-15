@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { ContactForm } from "@/components/crm/ContactForm";
+import { TasksCard } from "@/components/crm/TasksCard";
 import { InfoRow } from "@/components/crm/DetailBits";
 import { RelatedDeals, RelatedLeads } from "@/components/crm/related";
 import { Alert, Badge, Button, Card, ConfirmDialog, Loading, Modal } from "@/components/ui";
@@ -79,6 +80,7 @@ export default function ContactDetailPage() {
         <RelatedLeads leads={c.leads} />
         <RelatedDeals deals={c.deals} />
       </div>
+      <TasksCard tasks={c.tasks} link={{ contactId: c.id }} onChanged={contact.reload} />
 
       <Modal open={editing} title="Edit contact" widthClass="max-w-xl" onClose={() => setEditing(false)}>
         <ContactForm contact={c} onCancel={() => setEditing(false)} onSaved={() => { setEditing(false); contact.reload(); }} />
