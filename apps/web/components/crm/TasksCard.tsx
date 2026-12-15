@@ -46,7 +46,10 @@ export function TasksCard({ tasks, link, onChanged }: Props) {
             const overdue = isTaskOverdue(t);
             return (
               <li key={t.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-                <span className={t.status === "PENDING" ? "text-slate-900" : "text-slate-400 line-through"}>{t.title}</span>
+                <span className="flex items-center gap-2">
+                  <span className={t.status === "PENDING" ? "text-slate-900" : "text-slate-400 line-through"}>{t.title}</span>
+                  {t.source === "AUTOMATION" && <Badge tone="purple">Automation</Badge>}
+                </span>
                 <span className="flex shrink-0 items-center gap-3">
                   <span className={overdue ? "font-medium text-red-600" : "text-slate-500"}>
                     {t.assignee.name} - due {formatDate(t.dueDate)}

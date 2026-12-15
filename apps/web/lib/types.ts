@@ -79,6 +79,8 @@ export interface TaskLite {
   description?: string | null;
   status: TaskStatus;
   dueDate: string;
+  /** AUTOMATION = created by a rule (e.g. lead qualified), MANUAL = by a person. */
+  source?: "MANUAL" | "AUTOMATION";
   assignee: IdName;
 }
 

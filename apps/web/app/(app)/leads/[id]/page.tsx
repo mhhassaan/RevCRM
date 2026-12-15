@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { PriorityBadge, StatusBadge } from "@/components/crm/badges";
+import { AiAssistantCard } from "@/components/crm/AiAssistantCard";
 import { ActivityFeed } from "@/components/crm/ActivityFeed";
 import { DealsCard } from "@/components/crm/DealsCard";
 import { TasksCard } from "@/components/crm/TasksCard";
@@ -106,10 +107,7 @@ export default function LeadDetailPage() {
         </div>
 
         <div>
-          {/* Phase 5 plugs the AI summary / email draft in here */}
-          <Card title="AI Assistant">
-            <p className="text-sm text-slate-500">Coming in Phase 5: lead summary and follow-up email drafts.</p>
-          </Card>
+          <AiAssistantCard leadId={l.id} archived={archived} onActivitySaved={lead.reload} />
         </div>
       </div>
 

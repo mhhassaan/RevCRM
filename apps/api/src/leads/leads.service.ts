@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { AutomationService } from '../automation/automation.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { pageArgs, paginated } from '../common/dto/pagination.dto';
 import { ownerScope } from '../common/utils/ownership';
@@ -15,7 +16,7 @@ const companySelect = { select: { id: true, name: true } } as const;
 
 @Injectable()
 export class LeadsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private automation: AutomationService) {}
 
   // ---------- reads ----------
 
@@ -86,13 +87,20 @@ export class LeadsService {
   async create(dto: CreateLeadDto, user: AuthUser) {
     const ownerId = await this.resolveOwner(dto.ownerId, user, null);
     await this.assertLinksExist(dto);
-    return this.prisma.lead.create({
-      data: {
-        name: dto.name, email: dto.email, phone: dto.phone, companyName: dto.companyName,
-        companyId: dto.companyId, contactId: dto.contactId, source: dto.source,
-        status: dto.status, priority: dto.priority, notes: dto.notes, ownerId,
-      },
-      include: { owner: ownerSelect, company: companySelect },
+    // Same transaction as the automation, so a lead created as QUALIFIED gets its task atomically
+    return this.prisma.$transaction(async (tx) => {
+      const created = await tx.lead.create({
+        data: {
+          name: dto.name, email: dto.email, phone: dto.phone, companyName: dto.companyName,
+          companyId: dto.companyId, contactId: dto.contactId, source: dto.source,
+          status: dto.status, priority: dto.priority, notes: dto.notes, ownerId,
+        },
+        include: { owner: ownerSelect, company: companySelect },
+      });
+      await this.automation.onLeadStatusChanged(tx, {
+        lead: created, previousStatus: null, newStatus: created.status, actorId: user.id,
+      });
+      return created;
     });
   }
 
@@ -104,7 +112,7 @@ export class LeadsService {
     // Did the status actually change? (PATCH with the same status is not a change.)
     const statusChangedTo = dto.status && dto.status !== existing.status ? dto.status : null;
 
-    // Everything runs in ONE transaction so Phase 5's automation can join it and
+    // Everything runs in ONE transaction so the automation can join it and
     // either both the status change and the follow-up task are saved, or neither.
     return this.prisma.$transaction(async (tx) => {
       const updated = await tx.lead.update({
@@ -118,9 +126,10 @@ export class LeadsService {
       });
 
       if (statusChangedTo) {
-        // >>> PHASE 5 HOOK: run lead automations here, e.g.
-        // await this.automation.onLeadStatusChanged(tx, updated, statusChangedTo, user);
-        // (QUALIFIED => create the follow-up task, guarded by AutomationRun)
+        // Automation runs inside this transaction (QUALIFIED => one follow-up task per lead)
+        await this.automation.onLeadStatusChanged(tx, {
+          lead: updated, previousStatus: existing.status, newStatus: statusChangedTo, actorId: user.id,
+        });
       }
       return updated;
     });

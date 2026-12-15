@@ -63,12 +63,16 @@ Enums: `Role { ADMIN SALES_REP }`, `LeadStatus { NEW CONTACTED QUALIFIED CONVERT
 - FKs use `onDelete: Restrict` except history (cascade). Raw-SQL CHECK constraints live in the migration.
 
 ## Automation (Phase 5)
-Rule `LEAD_QUALIFIED_FOLLOW_UP`: when a lead's status changes to `QUALIFIED` (from anything else), create a task "Follow up with qualified lead: <name>" due in 2 days, assigned to the lead owner (or the acting user if unowned), `source = AUTOMATION`. Duplicate prevention via `AutomationRun` unique key, catching `P2002` as "already processed".
+Rule `LEAD_QUALIFIED_FOLLOW_UP`: when a lead's status changes to `QUALIFIED` (from anything else, or a lead is created as `QUALIFIED`), create a task "Follow up with qualified lead: <name>" due in 2 days, assigned to the lead owner (or the acting user if unowned), `createdById = null`, `source = AUTOMATION`, linked to the lead.
+- **Once per lead:** the rule fires the first time a lead becomes Qualified. Moving it away and back to Qualified later does not create another task.
+- **Same transaction:** `AutomationService.onLeadStatusChanged(tx, ...)` is called inside the lead create/update transaction, so the status change and the task are saved together or not at all.
+- **Idempotency:** first `AutomationRun {rule, entityId: leadId}` is inserted with `createMany({ skipDuplicates: true })` (`INSERT ... ON CONFLICT DO NOTHING`). A plain insert that violated the unique key would abort the whole Postgres transaction (including the lead update); ON CONFLICT does not. `count === 0` means "already processed" and nothing else happens; `count === 1` means this call owns the event, so it creates the task and stores `taskId` on the run. Concurrent duplicate requests cannot both get `count === 1`.
+- `AutomationService.processLeadQualified(leadId, actorId)` replays the event (used by tests).
 
 ## AI (Phase 5)
-- `POST /api/ai/leads/:id/summary` and `POST /api/ai/leads/:id/email-draft` (body: optional `tone`, `purpose`). Ownership-checked like the lead.
+- `POST /api/ai/leads/:id/summary` and `POST /api/ai/leads/:id/email-draft` (body: optional `purpose` INTRO|FOLLOW_UP|PROPOSAL|CHECK_IN, `tone` FRIENDLY|PROFESSIONAL|CONCISE, `instructions` max 500). Ownership-checked like the lead.
 - Only minimal context is sent: lead name, company, status, priority, source, notes, recent activity notes, deal titles/stages/values. **No email address or phone number** is sent.
-- Prompt instructs: use only given facts, say "unknown" rather than invent. Email draft requested as JSON `{subject, body}`; response validated, invalid/empty → 502 with a clear message. 20s timeout → 504. Missing `DEEPSEEK_API_KEY` → 503.
+- Prompt instructs: use only given facts, say "unknown" rather than invent. Email draft requested as JSON `{subject, body}`; response validated, invalid/empty → 502 with a clear message. 20s timeout → 504. Missing `DEEPSEEK_API_KEY` → 503; provider non-2xx / network error → 502 "AI provider error" (provider body never echoed).
 - AI output is returned to the UI only; it never writes to CRM records. The user edits the draft and copies it.
 
 ## Env vars
