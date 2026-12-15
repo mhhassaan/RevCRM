@@ -5,16 +5,33 @@ import { AuthUser } from '../common/decorators/current-user.decorator';
 import { pageArgs, paginated } from '../common/dto/pagination.dto';
 import { assertCanModify, ownerScope } from '../common/utils/ownership';
 import { withNumericValue } from '../common/utils/decimal';
+import { capRows, CsvExport, EXPORT_FETCH_ROWS, isoDate } from '../common/utils/csv-export';
+import { CsvColumn, toCsv } from '../common/utils/csv';
 import { CreateContactDto, UpdateContactDto } from './dto/create-contact.dto';
+import { ExportContactsDto } from './dto/export-contacts.dto';
 import { ListContactsDto } from './dto/list-contacts.dto';
+
+type ContactExportRow = Prisma.ContactGetPayload<{ include: { company: { select: { id: true; name: true } } } }>;
+
+const CONTACT_CSV_COLUMNS: CsvColumn<ContactExportRow>[] = [
+  { header: 'First name', value: (c) => c.firstName },
+  { header: 'Last name', value: (c) => c.lastName },
+  { header: 'Email', value: (c) => c.email },
+  { header: 'Phone', value: (c) => c.phone },
+  { header: 'Job title', value: (c) => c.jobTitle },
+  { header: 'Company', value: (c) => c.company?.name },
+  { header: 'Archived', value: (c) => (c.archivedAt ? 'Yes' : 'No') },
+  { header: 'Created', value: (c) => isoDate(c.createdAt) },
+];
 
 @Injectable()
 export class ContactsService {
   constructor(private prisma: PrismaService) {}
 
-  async list(q: ListContactsDto) {
+  /** THE filter -> WHERE rule for contact lists (shared directory, no ownership). Used by list() and exportCsv(). */
+  buildWhere(q: ExportContactsDto): Prisma.ContactWhereInput {
     const s = q.search?.trim();
-    const where: Prisma.ContactWhereInput = {
+    return {
       ...(q.includeArchived ? {} : { archivedAt: null }),
       ...(q.companyId && { companyId: q.companyId }),
       ...(s && {
@@ -25,16 +42,36 @@ export class ContactsService {
         ],
       }),
     };
+  }
+
+  private orderBy(q: ExportContactsDto): Prisma.ContactOrderByWithRelationInput[] {
+    return [{ [q.sortBy]: q.sortOrder }, { id: 'asc' }];
+  }
+
+  async list(q: ListContactsDto) {
+    const where = this.buildWhere(q);
     const [rows, total] = await Promise.all([
       this.prisma.contact.findMany({
         where,
         include: { company: { select: { id: true, name: true } } },
-        orderBy: [{ [q.sortBy]: q.sortOrder }, { id: 'asc' }],
+        orderBy: this.orderBy(q),
         ...pageArgs(q),
       }),
       this.prisma.contact.count({ where }),
     ]);
     return paginated(rows, total, q.page, q.pageSize);
+  }
+
+  /** CSV of the same rows as list() (all pages, capped). */
+  async exportCsv(q: ExportContactsDto): Promise<CsvExport> {
+    const found = await this.prisma.contact.findMany({
+      where: this.buildWhere(q),
+      include: { company: { select: { id: true, name: true } } },
+      orderBy: this.orderBy(q),
+      take: EXPORT_FETCH_ROWS,
+    });
+    const { rows, truncated } = capRows(found);
+    return { csv: toCsv(CONTACT_CSV_COLUMNS, rows), truncated };
   }
 
   async get(id: string, user: AuthUser) {

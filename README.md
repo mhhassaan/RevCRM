@@ -18,11 +18,13 @@ Built as an internship project: NestJS + Prisma + PostgreSQL API, Next.js web ap
 - **Leads:** create, edit, archive/restore, assign (admin); search, filter by status/source/priority/owner, sort, server-side pagination; detail page with deals, tasks and activity feed. Reps only see their own leads.
 - **Companies & contacts:** shared directory with search and pagination, links between leads, contacts and companies; reps edit only what they created.
 - **Deals:** linked to a lead, value in money, stage pipeline (New opportunity, In discussion, Proposal, Negotiation, Won, Lost) with a stage stepper, stage-change note, full stage history and `closedAt` handling.
+- **Kanban board:** the Deals page has a Table / Board toggle (`?view=board`). One column per stage with count and total value; drag a card to another column (mouse or keyboard) or use the card's "Move to..." select. Dropping on Won / Lost asks for confirmation with an optional note. Open columns show the 50 most recently updated deals, Won / Lost only deals closed in the last 90 days (20 cards).
+- **CSV export:** an "Export CSV" button on Leads, Deals (table view), Tasks, Contacts and Companies downloads exactly the rows the current filters show (max 5,000). **Import is not implemented** (export only).
 - **Tasks & activities:** tasks with due dates (Upcoming / Overdue / All tabs, complete/cancel/reopen), notes/calls/emails/meetings logged on leads and deals.
 - **Dashboard:** date-range filter (presets or custom), new leads, won value/count, win rate, lead status breakdown, open pipeline by stage, pending/overdue tasks, per-rep table; admin sees everything, a rep sees only their own numbers.
 - **AI assistant:** lead summary with suggested follow-ups, and an editable email draft (purpose/tone/instructions). Nothing is sent and no CRM record is changed by AI.
 - **Automation:** lead becomes *Qualified* -> follow-up task due in 2 days, created once per lead, atomically and safe against duplicate/concurrent requests.
-- **Quality:** Swagger docs, 97 unit + 90 end-to-end tests, consistent error format, seed data.
+- **Quality:** Swagger docs, 116 unit + 109 end-to-end tests, consistent error format, seed data.
 
 ## Tech stack
 
@@ -210,8 +212,8 @@ The seed contains 6 companies, 12 contacts, 30 leads in all statuses, 14 deals a
 ## Testing
 
 ```bash
-npm test              # unit tests: 10 suites, 97 tests, no database needed
-npm run test:e2e      # end-to-end tests: 6 suites, 90 tests, need PostgreSQL (crm_test)
+npm test              # unit tests: 12 suites, 116 tests, no database needed
+npm run test:e2e      # end-to-end tests: 7 suites, 109 tests, need PostgreSQL (crm_test)
 ```
 
 **Safety guard:** the e2e global setup resets the database named in `apps/api/.env.test` (`prisma migrate reset`). It refuses to run unless that `DATABASE_URL` contains `crm_test`, so it can never wipe your dev database. Test workers also load `.env.test` instead of `.env`.
@@ -224,6 +226,7 @@ npm run test:e2e      # end-to-end tests: 6 suites, 90 tests, need PostgreSQL (c
 - Deal stage rules: allowed transitions, `closedAt` set / cleared.
 - Dashboard: UTC date-range resolution, inclusive `to`, validation.
 - AI: prompt context building (fields included, newest activities, truncation, "unknown" for missing data, **never email/phone**), response parsing/validation, DeepSeek provider with mocked `fetch` (missing key -> 503, timeout -> 504, non-2xx and garbage -> 502).
+- CSV util (RFC 4180 quoting, injection prefix, BOM/CRLF, row cap) and the pure board assembly.
 - Automation: transition detection (only into Qualified), assignee choice, duplicate event creates nothing.
 
 **End-to-end tests** (full Nest app + Supertest + real PostgreSQL):
@@ -237,6 +240,7 @@ npm run test:e2e      # end-to-end tests: 6 suites, 90 tests, need PostgreSQL (c
 - AI (provider mocked): shapes of summary/draft, options reach the prompt, 404 on foreign lead, 504 timeout, 502 provider error / invalid output, no email/phone in the prompt, no CRM record changed.
 - Automation: one AUTOMATION task when a lead is qualified, once per lead even after Qualified -> Contacted -> Qualified, event replay creates nothing, **two concurrent requests create exactly one task and one run row**, created-as-Qualified, unowned lead.
 
+- Board and export (`kanban-export.e2e-spec.ts`): 6 columns in pipeline order, counts/totals, rep scope, Won/Lost only last 90 days, archived excluded, card caps, a PATCH stage move shows on the board; CSV content type, filename, BOM, header row, row count equals the filtered list, rep export excludes others' leads, filters, formula-injection prefix, overdue tasks view, 401.
 - Security (`security.e2e-spec.ts`): helmet headers present and `X-Powered-By` absent, Swagger UI still served; login blocked after 5 attempts with the standard 429 body and `Retry-After` (even the correct password is refused while blocked), clients counted separately by IP, AI endpoints blocked after their limit without calling the provider, general limit on other routes. This suite lowers the limits for its own app and restores them afterwards.
 
 No test calls the real DeepSeek API. The web app has no automated tests; it is verified manually (see [docs/DEMO.md](docs/DEMO.md)) and by type-check, lint and production build.
@@ -251,11 +255,11 @@ No test calls the real DeepSeek API. The web app has no automated tests; it is v
 |---|---|
 | auth | `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` |
 | users (admin) | `GET/POST /users`, `PATCH /users/:id`, `PATCH /users/:id/status`, `GET /users/options` (any user) |
-| leads | `GET/POST /leads`, `GET/PATCH /leads/:id`, `POST /leads/:id/archive`, `/restore` |
-| companies | `GET/POST /companies`, `GET/PATCH /companies/:id`, `POST .../archive`, `/restore` |
-| contacts | `GET/POST /contacts`, `GET/PATCH /contacts/:id`, `POST .../archive`, `/restore` |
-| deals | `GET/POST /deals`, `GET/PATCH /deals/:id`, `PATCH /deals/:id/stage`, `POST .../archive`, `/restore` |
-| tasks | `GET/POST /tasks`, `PATCH /tasks/:id` |
+| leads | `GET/POST /leads`, `GET /leads/export` (CSV), `GET/PATCH /leads/:id`, `POST /leads/:id/archive`, `/restore` |
+| companies | `GET/POST /companies`, `GET /companies/export` (CSV), `GET/PATCH /companies/:id`, `POST .../archive`, `/restore` |
+| contacts | `GET/POST /contacts`, `GET /contacts/export` (CSV), `GET/PATCH /contacts/:id`, `POST .../archive`, `/restore` |
+| deals | `GET/POST /deals`, `GET /deals/board` (Kanban), `GET /deals/export` (CSV), `GET/PATCH /deals/:id`, `PATCH /deals/:id/stage`, `POST .../archive`, `/restore` |
+| tasks | `GET/POST /tasks`, `GET /tasks/export` (CSV), `PATCH /tasks/:id` |
 | activities | `GET/POST /activities` |
 | dashboard | `GET /dashboard/summary?from&to&ownerId` |
 | ai | `POST /ai/leads/:id/summary`, `POST /ai/leads/:id/email-draft` |
@@ -307,6 +311,10 @@ List endpoints return `{ "data": [...], "meta": { "page", "pageSize", "total", "
 
 **Deal stage history and `closedAt`.** Moving a deal updates the stage, writes a `DealStageHistory` row, sets or clears `closedAt` (set for Won/Lost, cleared on reopen) and optionally adds a note activity, all in **one database transaction**; the history can never disagree with the deal. Creating a deal writes the first history row (from = null).
 
+**Kanban board reuses the stage endpoint.** `GET /deals/board` is read-only (one `groupBy` for counts/values plus one `findMany` per column, sent in parallel). Moving a card calls the existing `PATCH /deals/:id/stage`, so stage history, `closedAt` and the note activity stay in one transaction in one place; the board only updates the UI optimistically and rolls back (with an error message) if the API refuses. Won / Lost columns cover only the last 90 days so the board stays about the current pipeline; their count and value describe exactly that window, and open columns count every open deal even when only 50 cards are shown.
+
+**CSV export: shared filters, safe cells.** Each list service builds its Prisma `where` (ownership scope included) and `orderBy` in one method used by both the list and the export, so a file can never contain rows the list would not show (a rep exports only what they can see). Files are UTF-8 with BOM (Excel), CRLF lines, RFC 4180 quoting, readable labels, ISO dates and money with 2 decimals, capped at 5,000 rows (`X-Export-Truncated: true` when cut). Text cells starting with `=`, `+`, `-`, `@`, tab or CR get a leading `'` (OWASP CSV-injection guidance), because lead names, notes and similar fields are user-entered and would otherwise run as formulas in Excel; numbers are untouched. Side effect: a phone like `+1555...` is exported as `'+1555...`.
+
 **Dashboard metrics.** Two kinds of numbers: *range-based* (new leads, won value/count, lost count, win rate, completed tasks use the selected dates) and *snapshots* (lead status counts, open pipeline, pending/overdue tasks describe "now" and ignore the range), because "what is in the pipeline" is only meaningful today while "what did we win" is about a period. Dates are UTC days with `to` inclusive. Everything is computed with database aggregates (`count`, `groupBy`, `aggregate`), never by loading rows into Node; archived leads/deals are excluded.
 
 **AI.** The API key lives only on the server and the call goes through an `AiProvider` interface (DeepSeek implementation), so it is swappable and mockable in tests. *Data minimisation:* only name, company, status, priority, source, notes, a few recent activity notes, deals and open tasks are sent; **never email or phone**. The prompt tells the model to use only the given facts and to say "unknown" instead of inventing details (anti-hallucination). Email drafts are requested as JSON and validated. Error mapping: no key -> **503**, timeout -> **504**, provider error or unusable output -> **502** (the provider's response body is never echoed). AI output is returned to the UI only: it never writes CRM records and never sends email; the user edits and copies the draft.
@@ -321,7 +329,7 @@ List endpoints return `{ "data": [...], "meta": { "page", "pageSize", "total", "
 
 ## Optional features not implemented
 
-Kanban board for deals, CSV import/export, lead scoring and dashboard charts were out of scope (the dashboard uses cards, bars and tables).
+CSV **import** (export is done), lead scoring and dashboard charts were out of scope (the dashboard uses cards, bars and tables).
 
 ## Troubleshooting
 

@@ -1,9 +1,12 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Res } from '@nestjs/common';
+import { Response } from 'express';
+import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiProduces, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { LeadsService } from './leads.service';
 import { CreateLeadDto } from './dto/create-lead.dto';
 import { UpdateLeadDto } from './dto/update-lead.dto';
 import { ListLeadsDto } from './dto/list-leads.dto';
+import { ExportLeadsDto } from './dto/export-leads.dto';
+import { EXPORT_DESCRIPTION, sendCsv } from '../common/utils/csv-export';
 import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
 import { ApiErrors } from '../common/dto/error-response.dto';
 
@@ -19,6 +22,15 @@ export class LeadsController {
   @ApiOperation({ summary: 'List leads (reps: own only). Search, filters, sort, pagination.' })
   list(@Query() q: ListLeadsDto, @CurrentUser() user: AuthUser) {
     return this.leads.list(q, user);
+  }
+
+  // Declared before ':id' so "export" is not parsed as an id
+  @Get('export')
+  @ApiProduces('text/csv')
+  @ApiOkResponse({ description: 'CSV file (text/csv; charset=utf-8, attachment)', content: { 'text/csv': { schema: { type: 'string' } } } })
+  @ApiOperation({ summary: 'Export leads as CSV (reps: own only)', description: EXPORT_DESCRIPTION })
+  async export(@Query() q: ExportLeadsDto, @CurrentUser() user: AuthUser, @Res({ passthrough: true }) res: Response) {
+    return sendCsv(res, 'leads', await this.leads.exportCsv(q, user));
   }
 
   @Get(':id')

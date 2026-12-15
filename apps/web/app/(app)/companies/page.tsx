@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { CompanyForm } from "@/components/crm/CompanyForm";
 import { Alert, Button, EmptyState, Input, Loading, Modal, Pagination, Table, TBody, Td, Th, THead } from "@/components/ui";
 import { useApi, useUrlState } from "@/lib/hooks";
+import { ExportCsvButton } from "@/components/crm/ExportCsvButton";
 import type { Company, Paginated } from "@/lib/types";
 import { faBuilding, faPlus } from "@fortawesome/free-solid-svg-icons";
 
@@ -31,13 +32,21 @@ function CompaniesList() {
     includeArchived: url.get("archived") === "1" ? true : undefined,
     sortBy: "name", page, pageSize: 15,
   });
+  const exportQuery = {
+    search: url.get("search"),
+    includeArchived: url.get("archived") === "1" ? true : undefined,
+    sortBy: "name",
+  };
   const rows = companies.data?.data ?? [];
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-start justify-between gap-2">
         <h1 className="text-2xl font-semibold text-slate-900">Companies</h1>
-        <Button onClick={() => setShowCreate(true)} icon={faPlus}>New company</Button>
+        <div className="flex flex-wrap items-start justify-end gap-2">
+          <ExportCsvButton path="/companies/export" query={exportQuery} />
+          <Button onClick={() => setShowCreate(true)} icon={faPlus}>New company</Button>
+        </div>
       </div>
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-64"><Input placeholder="Search by name" value={searchText} onChange={(e) => setSearchText(e.target.value)} /></div>

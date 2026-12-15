@@ -6,7 +6,11 @@ import { AuthUser } from '../common/decorators/current-user.decorator';
 import { pageArgs, paginated } from '../common/dto/pagination.dto';
 import { ownerScope } from '../common/utils/ownership';
 import { withNumericValue } from '../common/utils/decimal';
+import { capRows, CsvExport, EXPORT_FETCH_ROWS, isoDate } from '../common/utils/csv-export';
+import { CsvColumn, toCsv } from '../common/utils/csv';
+import { PRIORITY_LABEL, SOURCE_LABEL, STATUS_LABEL } from '../common/utils/labels';
 import { CreateLeadDto } from './dto/create-lead.dto';
+import { ExportLeadsDto } from './dto/export-leads.dto';
 import { ListLeadsDto } from './dto/list-leads.dto';
 import { UpdateLeadDto } from './dto/update-lead.dto';
 
@@ -14,15 +18,35 @@ import { UpdateLeadDto } from './dto/update-lead.dto';
 const ownerSelect = { select: { id: true, name: true } } as const;
 const companySelect = { select: { id: true, name: true } } as const;
 
+type LeadExportRow = Prisma.LeadGetPayload<{ include: { owner: typeof ownerSelect; company: typeof companySelect } }>;
+
+const LEAD_CSV_COLUMNS: CsvColumn<LeadExportRow>[] = [
+  { header: 'Name', value: (l) => l.name },
+  { header: 'Email', value: (l) => l.email },
+  { header: 'Phone', value: (l) => l.phone },
+  { header: 'Company', value: (l) => l.company?.name ?? l.companyName },
+  { header: 'Source', value: (l) => SOURCE_LABEL[l.source] },
+  { header: 'Status', value: (l) => STATUS_LABEL[l.status] },
+  { header: 'Priority', value: (l) => PRIORITY_LABEL[l.priority] },
+  { header: 'Owner', value: (l) => l.owner?.name ?? 'Unassigned' },
+  { header: 'Notes', value: (l) => l.notes },
+  { header: 'Archived', value: (l) => (l.archivedAt ? 'Yes' : 'No') },
+  { header: 'Created', value: (l) => isoDate(l.createdAt) },
+];
+
 @Injectable()
 export class LeadsService {
   constructor(private prisma: PrismaService, private automation: AutomationService) {}
 
   // ---------- reads ----------
 
-  async list(q: ListLeadsDto, user: AuthUser) {
+  /**
+   * THE filter -> WHERE rule for lead lists. Shared by list() and exportCsv(), so the CSV always
+   * contains exactly the rows the list shows (same ownership scope, same filters).
+   */
+  buildWhere(q: ExportLeadsDto, user: Pick<AuthUser, 'id' | 'role'>): Prisma.LeadWhereInput {
     const isAdmin = user.role === Role.ADMIN;
-    const where: Prisma.LeadWhereInput = {
+    return {
       ...ownerScope(user), // rep: ownerId = me, always
       // Only admins may filter by owner; for reps the param is ignored (scope above already wins)
       ...(isAdmin && q.ownerId && { ownerId: q.ownerId }),
@@ -37,19 +61,39 @@ export class LeadsService {
         ],
       }),
     };
+  }
+
+  /** `id` as tie-breaker keeps pages (and exports) stable when many rows share the sort value. */
+  private orderBy(q: ExportLeadsDto): Prisma.LeadOrderByWithRelationInput[] {
+    return [{ [q.sortBy]: q.sortOrder }, { id: 'asc' }];
+  }
+
+  async list(q: ListLeadsDto, user: AuthUser) {
+    const where = this.buildWhere(q, user);
     // Read-only page + count needs no transaction; Promise.all sends both queries at once
     // instead of BEGIN / q1 / q2 / COMMIT (4 sequential round trips).
     const [rows, total] = await Promise.all([
       this.prisma.lead.findMany({
         where,
         include: { owner: ownerSelect, company: companySelect },
-        // `id` as tie-breaker keeps pages stable when many rows share the sort value
-        orderBy: [{ [q.sortBy]: q.sortOrder }, { id: 'asc' }],
+        orderBy: this.orderBy(q),
         ...pageArgs(q),
       }),
       this.prisma.lead.count({ where }),
     ]);
     return paginated(rows, total, q.page, q.pageSize);
+  }
+
+  /** CSV of the same rows as list() (all pages, capped). */
+  async exportCsv(q: ExportLeadsDto, user: AuthUser): Promise<CsvExport> {
+    const found = await this.prisma.lead.findMany({
+      where: this.buildWhere(q, user),
+      include: { owner: ownerSelect, company: companySelect },
+      orderBy: this.orderBy(q),
+      take: EXPORT_FETCH_ROWS,
+    });
+    const { rows, truncated } = capRows(found);
+    return { csv: toCsv(LEAD_CSV_COLUMNS, rows), truncated };
   }
 
   async get(id: string, user: AuthUser) {

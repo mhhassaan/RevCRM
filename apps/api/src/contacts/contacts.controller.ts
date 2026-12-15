@@ -1,9 +1,12 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Res } from '@nestjs/common';
+import { Response } from 'express';
+import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiProduces, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ContactsService } from './contacts.service';
 import { CreateContactDto, UpdateContactDto } from './dto/create-contact.dto';
 import { ListContactsDto } from './dto/list-contacts.dto';
 import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
+import { ExportContactsDto } from './dto/export-contacts.dto';
+import { EXPORT_DESCRIPTION, sendCsv } from '../common/utils/csv-export';
 import { ApiErrors } from '../common/dto/error-response.dto';
 
 @ApiTags('contacts')
@@ -12,6 +15,14 @@ import { ApiErrors } from '../common/dto/error-response.dto';
 @Controller('contacts')
 export class ContactsController {
   constructor(private contacts: ContactsService) {}
+
+  @Get('export')
+  @ApiProduces('text/csv')
+  @ApiOkResponse({ description: 'CSV file (text/csv; charset=utf-8, attachment)', content: { 'text/csv': { schema: { type: 'string' } } } })
+  @ApiOperation({ summary: 'Export contacts as CSV (shared directory)', description: EXPORT_DESCRIPTION })
+  async export(@Query() q: ExportContactsDto, @Res({ passthrough: true }) res: Response) {
+    return sendCsv(res, 'contacts', await this.contacts.exportCsv(q));
+  }
 
   @Get()
   @ApiOkResponse()

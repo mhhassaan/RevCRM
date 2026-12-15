@@ -7,7 +7,11 @@ import { ownerScope } from '../common/utils/ownership';
 import { resolveAssignedUser } from '../common/utils/assignment';
 import { LeadsService } from '../leads/leads.service';
 import { DealsService } from '../deals/deals.service';
+import { capRows, CsvExport, EXPORT_FETCH_ROWS, isoDate } from '../common/utils/csv-export';
+import { CsvColumn, toCsv } from '../common/utils/csv';
+import { TASK_STATUS_LABEL } from '../common/utils/labels';
 import { CreateTaskDto } from './dto/create-task.dto';
+import { ExportTasksDto } from './dto/export-tasks.dto';
 import { ListTasksDto } from './dto/list-tasks.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
 
@@ -39,14 +43,31 @@ export function completedAtFor(prev: { status: TaskStatus; completedAt: Date | n
   return next === TaskStatus.COMPLETED ? now : null;
 }
 
+const TASK_CSV_COLUMNS: CsvColumn<ReturnType<typeof presentTask>>[] = [
+  { header: 'Title', value: (t) => t.title },
+  { header: 'Description', value: (t) => t.description },
+  { header: 'Status', value: (t) => TASK_STATUS_LABEL[t.status] },
+  { header: 'Due date', value: (t) => isoDate(t.dueDate) },
+  { header: 'Overdue', value: (t) => (t.isOverdue ? 'Yes' : 'No') },
+  { header: 'Assignee', value: (t) => t.assignee.name },
+  { header: 'Lead', value: (t) => t.lead?.name },
+  { header: 'Deal', value: (t) => t.deal?.title },
+  { header: 'Contact', value: (t) => t.contact?.name },
+  { header: 'Completed', value: (t) => isoDate(t.completedAt) },
+  { header: 'Created', value: (t) => isoDate(t.createdAt) },
+];
+
 @Injectable()
 export class TasksService {
   constructor(private prisma: PrismaService, private leads: LeadsService, private deals: DealsService) {}
 
-  async list(q: ListTasksDto, user: AuthUser) {
-    const now = new Date(); // one "now" for both the filter and isOverdue
+  /**
+   * THE filter -> WHERE rule for task lists (incl. the upcoming/overdue views). Shared by list()
+   * and exportCsv(). `now` is passed in so the caller uses one clock for filter and `isOverdue`.
+   */
+  buildWhere(q: ExportTasksDto, user: Pick<AuthUser, 'id' | 'role'>, now: Date): Prisma.TaskWhereInput {
     const isAdmin = user.role === Role.ADMIN;
-    const where: Prisma.TaskWhereInput = {
+    return {
       ...ownerScope(user, 'assigneeId'), // rep: only tasks assigned to me
       ...(isAdmin && q.assigneeId && { assigneeId: q.assigneeId }),
       ...(q.leadId && { leadId: q.leadId }),
@@ -57,15 +78,37 @@ export class TasksService {
         : q.view === 'overdue' ? { status: TaskStatus.PENDING, dueDate: { lt: now } }
         : q.status && { status: q.status }),
     };
+  }
+
+  private orderBy(q: ExportTasksDto): Prisma.TaskOrderByWithRelationInput[] {
+    return [{ [q.sortBy]: q.sortOrder }, { id: 'asc' }];
+  }
+
+  async list(q: ListTasksDto, user: AuthUser) {
+    const now = new Date(); // one "now" for both the filter and isOverdue
+    const where = this.buildWhere(q, user, now);
     const [rows, total] = await Promise.all([
       this.prisma.task.findMany({
         where, include,
-        orderBy: [{ [q.sortBy]: q.sortOrder }, { id: 'asc' }],
+        orderBy: this.orderBy(q),
         ...pageArgs(q),
       }),
       this.prisma.task.count({ where }),
     ]);
     return paginated(rows.map((r) => presentTask(r, now)), total, q.page, q.pageSize);
+  }
+
+  /** CSV of the same rows as list() (all pages, capped). */
+  async exportCsv(q: ExportTasksDto, user: AuthUser): Promise<CsvExport> {
+    const now = new Date();
+    const found = await this.prisma.task.findMany({
+      where: this.buildWhere(q, user, now),
+      include,
+      orderBy: this.orderBy(q),
+      take: EXPORT_FETCH_ROWS,
+    });
+    const { rows, truncated } = capRows(found);
+    return { csv: toCsv(TASK_CSV_COLUMNS, rows.map((r) => presentTask(r, now))), truncated };
   }
 
   async create(dto: CreateTaskDto, user: AuthUser) {

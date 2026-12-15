@@ -67,6 +67,13 @@ Have two browser profiles (or one normal + one private window): one for **admin*
    - *Talking point:* "Stage, history row, closedAt and note are saved in one transaction, so the history can never disagree with the deal. Value is `Decimal(12,2)` with a CHECK >= 0, so no float rounding errors."
 4. Go back to **Dashboard** (as Sara, then admin): the won value and count went up.
 
+## 7b. Optional: Kanban board and CSV export (1.5 min)
+
+1. As Sara open **Deals** and switch to **Board**. Drag a card from *New opportunity* to *In discussion* (it moves at once), then drag one to **Won**: confirm in the dialog (add a note). Open that deal: the stage history has a new entry and `closedAt` is set. Show the keyboard fallback: the **Move to...** select on a card.
+   - *Talking point:* "The board does not have its own save path: a drop calls the same `PATCH /deals/:id/stage`, so history, `closedAt` and the transaction rules live in one place. The UI moves the card optimistically and rolls back if the API says no."
+2. As admin open **Leads**, filter `Status = Qualified` and click **Export CSV**; open the file in Excel (non-ASCII text is fine thanks to the BOM). The rows match the filtered list.
+   - *Talking point:* "Export and list share one filter builder, so ownership and filters cannot drift apart. Cells that start with `=`, `+`, `-` or `@` are prefixed with a quote against CSV injection. Import is not implemented."
+
 ## 8. Tasks (0.5 min)
 
 1. **Tasks** -> **Overdue** tab (seed data has overdue tasks, highlighted). Click **Complete** on one; it moves out of Overdue. Show the Upcoming and All tabs and **New task** (linked to a lead/deal/contact).
@@ -79,7 +86,7 @@ Have two browser profiles (or one normal + one private window): one for **admin*
 ## 9. API docs and tests (1 min)
 
 1. Open http://localhost:4000/api/docs. Show tags, the Authorize button (cookie or Bearer), a list endpoint with its documented query params, and the standard error response.
-2. In a terminal run `npm test` (97 unit tests) and `npm run test:e2e` (90 e2e tests on the `crm_test` database), or show a recent green run.
+2. In a terminal run `npm test` (116 unit tests) and `npm run test:e2e` (109 e2e tests on the `crm_test` database), or show a recent green run.
    - *Talking point:* "The e2e suite resets a separate test database and refuses to run unless its name contains `crm_test`, so it cannot wipe real data."
 3. Optionally show `docs/ERD.md` for the database design (foreign keys, CHECK constraints, indexes).
 

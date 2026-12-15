@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { ContactForm } from "@/components/crm/ContactForm";
 import { Alert, Button, EmptyState, Input, Loading, Modal, Pagination, Table, TBody, Td, Th, THead } from "@/components/ui";
 import { useApi, useUrlState } from "@/lib/hooks";
+import { ExportCsvButton } from "@/components/crm/ExportCsvButton";
 import type { Contact, Paginated } from "@/lib/types";
 import { faAddressBook, faPlus } from "@fortawesome/free-solid-svg-icons";
 
@@ -32,13 +33,21 @@ function ContactsList() {
     includeArchived: url.get("archived") === "1" ? true : undefined,
     page, pageSize: 15,
   });
+  const exportQuery = {
+    search: url.get("search"),
+    companyId: url.get("companyId"),
+    includeArchived: url.get("archived") === "1" ? true : undefined,
+  };
   const rows = contacts.data?.data ?? [];
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-start justify-between gap-2">
         <h1 className="text-2xl font-semibold text-slate-900">Contacts</h1>
-        <Button onClick={() => setShowCreate(true)} icon={faPlus}>New contact</Button>
+        <div className="flex flex-wrap items-start justify-end gap-2">
+          <ExportCsvButton path="/contacts/export" query={exportQuery} />
+          <Button onClick={() => setShowCreate(true)} icon={faPlus}>New contact</Button>
+        </div>
       </div>
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-64"><Input placeholder="Search name or email" value={searchText} onChange={(e) => setSearchText(e.target.value)} /></div>

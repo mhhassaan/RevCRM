@@ -738,6 +738,157 @@
         ]
       }
     },
+    "/api/leads/export": {
+      "get": {
+        "operationId": "LeadsController_export",
+        "summary": "Export leads as CSV (reps: own only)",
+        "description": "Same filters, sort and ownership rules as the list (without paging). Returns at most 5000 rows; when more rows match, the first rows are returned and the header `X-Export-Truncated: true` is set. UTF-8 with BOM, CRLF line endings, text cells that start with = + - @ are prefixed with a quote (formula-injection protection).",
+        "parameters": [
+          {
+            "name": "sortOrder",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "desc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Case-insensitive match on name or email",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "NEW",
+                "CONTACTED",
+                "QUALIFIED",
+                "CONVERTED",
+                "LOST"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "WEBSITE",
+                "REFERRAL",
+                "SOCIAL_MEDIA",
+                "OTHER"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "priority",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "LOW",
+                "MEDIUM",
+                "HIGH"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "ownerId",
+            "required": false,
+            "in": "query",
+            "description": "Admin only - reps always see just their own leads",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "includeArchived",
+            "required": false,
+            "in": "query",
+            "description": "Include archived leads",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "createdAt",
+              "enum": [
+                "createdAt",
+                "updatedAt",
+                "name",
+                "status",
+                "priority"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV file (text/csv; charset=utf-8, attachment)",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed (unknown/invalid fields, bad id, bad query)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, token invalid/expired, or user deactivated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "leads"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "access_token": []
+          }
+        ]
+      }
+    },
     "/api/leads/{id}": {
       "get": {
         "operationId": "LeadsController_get",
@@ -983,6 +1134,103 @@
         },
         "tags": [
           "leads"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "access_token": []
+          }
+        ]
+      }
+    },
+    "/api/companies/export": {
+      "get": {
+        "operationId": "CompaniesController_export",
+        "summary": "Export companies as CSV (shared directory)",
+        "description": "Same filters, sort and ownership rules as the list (without paging). Returns at most 5000 rows; when more rows match, the first rows are returned and the header `X-Export-Truncated: true` is set. UTF-8 with BOM, CRLF line endings, text cells that start with = + - @ are prefixed with a quote (formula-injection protection).",
+        "parameters": [
+          {
+            "name": "sortOrder",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Case-insensitive match on name",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "includeArchived",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "name",
+              "enum": [
+                "createdAt",
+                "updatedAt",
+                "name"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV file (text/csv; charset=utf-8, attachment)",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed (unknown/invalid fields, bad id, bad query)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, token invalid/expired, or user deactivated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "companies"
         ],
         "security": [
           {
@@ -1430,6 +1678,112 @@
         },
         "tags": [
           "companies"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "access_token": []
+          }
+        ]
+      }
+    },
+    "/api/contacts/export": {
+      "get": {
+        "operationId": "ContactsController_export",
+        "summary": "Export contacts as CSV (shared directory)",
+        "description": "Same filters, sort and ownership rules as the list (without paging). Returns at most 5000 rows; when more rows match, the first rows are returned and the header `X-Export-Truncated: true` is set. UTF-8 with BOM, CRLF line endings, text cells that start with = + - @ are prefixed with a quote (formula-injection protection).",
+        "parameters": [
+          {
+            "name": "sortOrder",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Case-insensitive match on first name, last name or email",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "companyId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "includeArchived",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "lastName",
+              "enum": [
+                "createdAt",
+                "updatedAt",
+                "lastName",
+                "firstName"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV file (text/csv; charset=utf-8, attachment)",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed (unknown/invalid fields, bad id, bad query)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, token invalid/expired, or user deactivated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "contacts"
         ],
         "security": [
           {
@@ -2102,6 +2456,217 @@
         ]
       }
     },
+    "/api/deals/board": {
+      "get": {
+        "operationId": "DealsController_board",
+        "summary": "Kanban board: deals grouped by stage (reps: own only)",
+        "description": "Always 6 columns in pipeline order. Open stages: all open non-archived deals (count / totalValue) and the 50 most recently updated as cards. Won / Lost: only deals closed in the last 90 days (count / totalValue cover exactly those) and the 20 most recently closed as cards. Archived deals are excluded. Move a card with PATCH /deals/{id}/stage.",
+        "parameters": [
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Case-insensitive match on title",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ownerId",
+            "required": false,
+            "in": "query",
+            "description": "Admin only - reps always see just their own deals",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoardResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed (unknown/invalid fields, bad id, bad query)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, token invalid/expired, or user deactivated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "deals"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "access_token": []
+          }
+        ]
+      }
+    },
+    "/api/deals/export": {
+      "get": {
+        "operationId": "DealsController_export",
+        "summary": "Export deals as CSV (reps: own only)",
+        "description": "Same filters, sort and ownership rules as the list (without paging). Returns at most 5000 rows; when more rows match, the first rows are returned and the header `X-Export-Truncated: true` is set. UTF-8 with BOM, CRLF line endings, text cells that start with = + - @ are prefixed with a quote (formula-injection protection).",
+        "parameters": [
+          {
+            "name": "sortOrder",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "desc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Case-insensitive match on title",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stage",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "NEW_OPPORTUNITY",
+                "IN_DISCUSSION",
+                "PROPOSAL",
+                "NEGOTIATION",
+                "WON",
+                "LOST"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "ownerId",
+            "required": false,
+            "in": "query",
+            "description": "Admin only - reps always see just their own deals",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "leadId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "companyId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "includeArchived",
+            "required": false,
+            "in": "query",
+            "description": "Include archived deals",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "createdAt",
+              "enum": [
+                "createdAt",
+                "value",
+                "expectedCloseDate",
+                "title",
+                "stage"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV file (text/csv; charset=utf-8, attachment)",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed (unknown/invalid fields, bad id, bad query)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, token invalid/expired, or user deactivated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "deals"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "access_token": []
+          }
+        ]
+      }
+    },
     "/api/deals/{id}": {
       "get": {
         "operationId": "DealsController_get",
@@ -2419,6 +2984,148 @@
         },
         "tags": [
           "deals"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "access_token": []
+          }
+        ]
+      }
+    },
+    "/api/tasks/export": {
+      "get": {
+        "operationId": "TasksController_export",
+        "summary": "Export tasks as CSV (reps: own only)",
+        "description": "Same filters, sort and ownership rules as the list (without paging). Returns at most 5000 rows; when more rows match, the first rows are returned and the header `X-Export-Truncated: true` is set. UTF-8 with BOM, CRLF line endings, text cells that start with = + - @ are prefixed with a quote (formula-injection protection).",
+        "parameters": [
+          {
+            "name": "sortOrder",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Ignored when `view` is upcoming/overdue (those imply PENDING)",
+            "schema": {
+              "enum": [
+                "PENDING",
+                "COMPLETED",
+                "CANCELLED"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "assigneeId",
+            "required": false,
+            "in": "query",
+            "description": "Admin only - reps always see just their own tasks",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "leadId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dealId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "contactId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "view",
+            "required": false,
+            "in": "query",
+            "description": "upcoming = PENDING and due now or later; overdue = PENDING and due in the past",
+            "schema": {
+              "default": "all",
+              "enum": [
+                "upcoming",
+                "overdue",
+                "all"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "dueDate",
+              "enum": [
+                "dueDate",
+                "createdAt",
+                "title",
+                "status"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV file (text/csv; charset=utf-8, attachment)",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed (unknown/invalid fields, bad id, bad query)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, token invalid/expired, or user deactivated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "tasks"
         ],
         "security": [
           {
@@ -3482,6 +4189,135 @@
             "nullable": true
           }
         }
+      },
+      "IdNameDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "BoardCardDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number",
+            "example": 12500.5
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "NEW_OPPORTUNITY",
+              "IN_DISCUSSION",
+              "PROPOSAL",
+              "NEGOTIATION",
+              "WON",
+              "LOST"
+            ]
+          },
+          "expectedCloseDate": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "closedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "lead": {
+            "$ref": "#/components/schemas/IdNameDto"
+          },
+          "company": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IdNameDto"
+              }
+            ]
+          },
+          "owner": {
+            "$ref": "#/components/schemas/IdNameDto"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "value",
+          "stage",
+          "expectedCloseDate",
+          "closedAt",
+          "lead",
+          "company",
+          "owner"
+        ]
+      },
+      "BoardColumnDto": {
+        "type": "object",
+        "properties": {
+          "stage": {
+            "type": "string",
+            "enum": [
+              "NEW_OPPORTUNITY",
+              "IN_DISCUSSION",
+              "PROPOSAL",
+              "NEGOTIATION",
+              "WON",
+              "LOST"
+            ]
+          },
+          "count": {
+            "type": "number",
+            "description": "Open stages: all open, non-archived deals in the stage. Won/Lost: deals closed in the last 90 days."
+          },
+          "totalValue": {
+            "type": "number",
+            "description": "Sum of the values of the deals counted in `count` (not just the cards returned)",
+            "example": 48000
+          },
+          "deals": {
+            "description": "Open stages: up to 50, most recently updated first. Won/Lost: up to 20, most recently closed first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardCardDto"
+            }
+          }
+        },
+        "required": [
+          "stage",
+          "count",
+          "totalValue",
+          "deals"
+        ]
+      },
+      "BoardResponseDto": {
+        "type": "object",
+        "properties": {
+          "columns": {
+            "description": "Always 6 columns in pipeline order: New opportunity, In discussion, Proposal, Negotiation, Won, Lost",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardColumnDto"
+            }
+          }
+        },
+        "required": [
+          "columns"
+        ]
       },
       "CreateDealDto": {
         "type": "object",
