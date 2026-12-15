@@ -21,6 +21,7 @@ const DESCRIPTIONS: Record<number, string> = {
   403: 'Signed in but not allowed (wrong role, or not the creator of a shared record)',
   404: 'Not found (also returned for records owned by someone else)',
   409: 'Conflict (unique value already exists)',
+  429: 'Too many requests (rate limit exceeded; see the Retry-After header)',
 };
 
 /** Documents the standard error body for the given HTTP statuses. */

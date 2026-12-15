@@ -39,6 +39,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests (rate limit exceeded; see the Retry-After header)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -2966,6 +2976,16 @@
           "404": {
             "description": "Lead not found / not yours"
           },
+          "429": {
+            "description": "Too many requests (rate limit exceeded; see the Retry-After header)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
           "502": {
             "description": "AI provider error or invalid response"
           },
@@ -3040,6 +3060,16 @@
           "404": {
             "description": "Lead not found / not yours"
           },
+          "429": {
+            "description": "Too many requests (rate limit exceeded; see the Retry-After header)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
           "502": {
             "description": "AI provider error or invalid response"
           },
@@ -3065,8 +3095,8 @@
     }
   },
   "info": {
-    "title": "AI-Powered CRM API",
-    "description": "REST API for the CRM & sales management app: users, leads, companies, contacts, deals, tasks, activities, dashboard metrics and the AI assistant.\n\n**Authentication:** `POST /api/auth/login` sets an httpOnly `access_token` cookie (used by the web app and by Swagger UI after you log in). You can also send the same JWT as `Authorization: Bearer <token>`.\n\n**Errors** share one body: `{ statusCode, error, message, path, timestamp }`. Records owned by someone else answer 404 (not 403) so their existence is not revealed.\n\n**Lists** return `{ data, meta: { page, pageSize, total, totalPages } }` and accept `page`, `pageSize` (max 100), `sortBy` (whitelisted), `sortOrder` and filters.",
+    "title": "RevCRM API",
+    "description": "REST API for RevCRM, the AI-powered CRM & sales management app: users, leads, companies, contacts, deals, tasks, activities, dashboard metrics and the AI assistant.\n\n**Authentication:** `POST /api/auth/login` sets an httpOnly `access_token` cookie (used by the web app and by Swagger UI after you log in). You can also send the same JWT as `Authorization: Bearer <token>`.\n\n**Errors** share one body: `{ statusCode, error, message, path, timestamp }`. Records owned by someone else answer 404 (not 403) so their existence is not revealed.\n\n**Rate limits:** every route allows 120 requests per minute per client (`THROTTLE_LIMIT`), login 5 per minute and the AI endpoints 10 per minute. Over the limit the API answers `429` with the usual error body and a `Retry-After` header (seconds).\n\n**Lists** return `{ data, meta: { page, pageSize, total, totalPages } }` and accept `page`, `pageSize` (max 100), `sortBy` (whitelisted), `sortOrder` and filters.",
     "version": "1.0.0",
     "contact": {}
   },

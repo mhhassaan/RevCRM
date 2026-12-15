@@ -42,7 +42,7 @@ export class AiService {
       {
         role: 'system',
         content:
-          `You are a sales assistant inside a CRM. ${FACTS_RULE} ` +
+          `You are a sales assistant inside RevCRM. ${FACTS_RULE} ` +
           'Reply with a JSON object: {"summary": string (a concise paragraph), "followUps": string[] (2 to 4 short suggested follow-up actions)}.',
       },
       { role: 'user', content: `Summarize this lead.\n\n${context}` },
@@ -60,7 +60,7 @@ export class AiService {
       {
         role: 'system',
         content:
-          `You are a sales assistant inside a CRM that drafts emails for a sales rep. ${FACTS_RULE} ` +
+          `You are a sales assistant inside RevCRM that drafts emails for a sales rep. ${FACTS_RULE} ` +
           `Do not use placeholders such as [Your Name]; sign off with the rep's first name: ${firstName}. ` +
           'Do not claim facts that are not in the context. ' +
           'Reply with a JSON object: {"subject": string (max 150 characters), "body": string (plain text)}.',

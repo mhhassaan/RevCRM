@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { APP_GUARD } from '@nestjs/core';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
@@ -15,11 +16,25 @@ import { AutomationModule } from './automation/automation.module';
 import { AiModule } from './ai/ai.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
+import { envInt, throttleMessage } from './common/throttle.config';
 
 @Module({
   imports: [
     // Tests (NODE_ENV=test, set by Jest) read .env.test, everything else reads .env
     ConfigModule.forRoot({ isGlobal: true, envFilePath: process.env.NODE_ENV === 'test' ? '.env.test' : '.env' }),
+    // Rate limiting: default limit for every route, stricter ones on login and AI (throttle.config.ts)
+    ThrottlerModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        throttlers: [
+          {
+            limit: Number(config.get('THROTTLE_LIMIT')) || 120,
+            ttl: Number(config.get('THROTTLE_TTL_MS')) || 60_000,
+          },
+        ],
+        errorMessage: (context) => throttleMessage(context),
+      }),
+    }),
     PrismaModule,
     AuthModule,
     UsersModule,
@@ -34,6 +49,8 @@ import { RolesGuard } from './common/guards/roles.guard';
     AiModule,
   ],
   providers: [
+    // Throttle first so brute-force attempts are counted even when the request would be rejected as 401
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
     // Order matters: authenticate first, then check roles
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },

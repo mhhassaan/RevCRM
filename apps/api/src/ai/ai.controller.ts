@@ -4,10 +4,12 @@ import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorat
 import { AiService } from './ai.service';
 import { EmailDraftDto } from './dto/email-draft.dto';
 import { ApiErrors } from '../common/dto/error-response.dto';
+import { AiThrottle } from '../common/throttle.config';
 
 @ApiTags('ai')
 @ApiCookieAuth('access_token') @ApiBearerAuth()
-@ApiErrors(400, 401)
+@ApiErrors(400, 401, 429)
+@AiThrottle()
 @Controller('ai/leads')
 export class AiController {
   constructor(private ai: AiService) {}
