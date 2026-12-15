@@ -8,14 +8,15 @@ This file is the single source of truth for how the project is built. Every phas
 - Small, meaningful commits inside each phase (conventional style: `feat(leads): ...`, `test(auth): ...`).
 
 ## Phases
-| Phase | Branch | Scope |
-|---|---|---|
-| 1 | `phase-1-foundation` | Monorepo, NestJS API skeleton, full Prisma schema + migration, seed, auth (JWT cookie), roles, ownership helper, admin user management, Next.js skeleton (login, protected layout, users page), tests |
-| 2 | `phase-2-leads-companies-contacts` | Leads (CRUD, search, filters, pagination, archive), companies, contacts — API + UI + tests |
-| 3 | `phase-3-deals-tasks-activities` | Deals + stage history, tasks (upcoming/overdue), activity notes — API + UI + tests |
-| 4 | `phase-4-dashboard` | Dashboard metrics with date filter, admin vs rep scope — API + UI + tests |
-| 5 | `phase-5-ai-automation` | AI lead summary + email draft (backend provider, mocked in tests), "Lead Qualified → follow-up task" automation with DB-backed idempotency |
-| 6 | `phase-6-docs-polish` | README, ERD, Swagger review, `.env.example`, demo script, cleanup |
+| Phase | Branch | Scope | Status |
+|---|---|---|---|
+| 1 | `phase-1-foundation` | Monorepo, NestJS API skeleton, full Prisma schema + migration, seed, auth (JWT cookie), roles, ownership helper, admin user management, Next.js skeleton (login, protected layout, users page), tests | Done |
+| 2 | `phase-2-leads-companies-contacts` | Leads (CRUD, search, filters, pagination, archive), companies, contacts — API + UI + tests | Done |
+| 3 | `phase-3-deals-tasks-activities` | Deals + stage history, tasks (upcoming/overdue), activity notes — API + UI + tests | Done |
+| 4 | `phase-4-dashboard` | Dashboard metrics with date filter, admin vs rep scope — API + UI + tests | Done |
+| 5 | `phase-5-ai-automation` | AI lead summary + email draft (backend provider, mocked in tests), "Lead Qualified → follow-up task" automation with DB-backed idempotency | Done |
+| 6 | `phase-6-docs-polish` | README, ERD, Swagger review, `.env.example`, demo script, cleanup | Done |
+| perf | `perf-db-round-trips` | Prisma `relationJoins`, concurrent list + count, fewer duplicate lookups (heavy page 4.8 s -> 1.0 s at 250 ms DB latency) | Done |
 
 ## Stack
 - **Monorepo:** npm workspaces — `apps/api`, `apps/web`.
@@ -37,7 +38,7 @@ This file is the single source of truth for how the project is built. Every phas
 ## Auth & access
 - `POST /api/auth/login` → verifies bcrypt hash, rejects inactive users, sets **httpOnly** cookie `access_token` (JWT, 8h, `sameSite=lax`) and returns the user. `POST /api/auth/logout` clears it. `GET /api/auth/me`.
 - JWT strategy reads the token from the cookie **or** `Authorization: Bearer` (for Swagger/tests). On every request the user is re-loaded; inactive → 401.
-- Next.js rewrites `/api/*` → API (`API_URL`), so the browser talks same-origin and the cookie just works. `middleware.ts` redirects to `/login` when the cookie is missing; the API is still the real gatekeeper.
+- Next.js rewrites `/api/*` → API (`API_URL`), so the browser talks same-origin and the cookie just works. `proxy.ts` (Next 16's name for middleware) redirects to `/login` when the cookie is missing; the API is still the real gatekeeper.
 - Roles: `ADMIN`, `SALES_REP`. `@Roles()` decorator + `RolesGuard`.
 - **Ownership rules (enforced in services):**
   - Leads / deals: rep sees & edits only records where `ownerId = me`. Admin sees all and can (re)assign owner. A rep creating a record becomes its owner; a rep cannot set another owner.
