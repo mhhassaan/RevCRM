@@ -196,3 +196,34 @@ export interface ContactDetail extends Contact {
   deals: DealSummary[];
   canEdit: boolean;
 }
+
+// ---------- Dashboard (Phase 4) ----------
+export interface DashboardRep {
+  userId: string | null; // null = the "Unassigned" row
+  name: string;
+  isActive: boolean;
+  leads: number;
+  openDeals: number;
+  openValue: number;
+  wonValue: number; // in the selected range
+  pendingTasks: number;
+  overdueTasks: number;
+}
+
+export interface DashboardSummary {
+  range: { from: string; to: string };
+  scope: "all" | "owner" | "personal";
+  ownerId: string | null;
+  leads: { total: number; byStatus: Record<LeadStatus, number>; newInRange: number };
+  deals: {
+    openCount: number;
+    openValue: number;
+    byStage: { stage: DealStage; count: number; value: number }[];
+    wonCount: number;
+    wonValue: number;
+    lostCount: number;
+    winRate: number | null; // 0..1
+  };
+  tasks: { pending: number; overdue: number; dueToday: number; completedInRange: number };
+  reps: DashboardRep[];
+}
