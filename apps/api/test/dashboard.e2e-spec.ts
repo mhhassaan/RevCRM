@@ -36,6 +36,7 @@ describe('Dashboard (e2e)', () => {
     return { id: u.id, cookie: (res.headers['set-cookie'] as unknown as string[])[0].split(';')[0] };
   }
   async function wipe() {
+    await prisma.notification.deleteMany();
     await prisma.activity.deleteMany();
     await prisma.task.deleteMany();
     await prisma.dealStageHistory.deleteMany();

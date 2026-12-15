@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AutomationService } from '../automation/automation.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { pageArgs, paginated } from '../common/dto/pagination.dto';
 import { ownerScope } from '../common/utils/ownership';
@@ -36,7 +37,7 @@ const LEAD_CSV_COLUMNS: CsvColumn<LeadExportRow>[] = [
 
 @Injectable()
 export class LeadsService {
-  constructor(private prisma: PrismaService, private automation: AutomationService) {}
+  constructor(private prisma: PrismaService, private automation: AutomationService, private notifications: NotificationsService) {}
 
   // ---------- reads ----------
 
@@ -146,6 +147,7 @@ export class LeadsService {
       await this.automation.onLeadStatusChanged(tx, {
         lead: created, previousStatus: null, newStatus: created.status, actorId: user.id,
       });
+      await this.notifications.leadAssigned(tx, created, user.id); // no-op when the owner is the actor
       return created;
     });
   }
@@ -176,6 +178,7 @@ export class LeadsService {
           lead: updated, previousStatus: existing.status, newStatus: statusChangedTo, actorId: user.id,
         });
       }
+      if (updated.ownerId !== existing.ownerId) await this.notifications.leadAssigned(tx, updated, user.id);
       return updated;
     });
   }

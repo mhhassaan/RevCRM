@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, Role, TaskStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { pageArgs, paginated } from '../common/dto/pagination.dto';
 import { ownerScope } from '../common/utils/ownership';
@@ -59,7 +60,7 @@ const TASK_CSV_COLUMNS: CsvColumn<ReturnType<typeof presentTask>>[] = [
 
 @Injectable()
 export class TasksService {
-  constructor(private prisma: PrismaService, private leads: LeadsService, private deals: DealsService) {}
+  constructor(private prisma: PrismaService, private leads: LeadsService, private deals: DealsService, private notifications: NotificationsService) {}
 
   /**
    * THE filter -> WHERE rule for task lists (incl. the upcoming/overdue views). Shared by list()
@@ -124,13 +125,17 @@ export class TasksService {
     if (!contact) throw new BadRequestException('Contact not found');
     const assigneeId = await resolveAssignedUser(this.prisma, dto.assigneeId, user, undefined, 'task');
 
-    const task = await this.prisma.task.create({
-      data: {
-        title: dto.title, description: dto.description, dueDate: new Date(dto.dueDate),
-        assigneeId, createdById: user.id,
-        leadId: dto.leadId, dealId: dto.dealId, contactId: dto.contactId,
-      },
-      include,
+    const task = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.task.create({
+        data: {
+          title: dto.title, description: dto.description, dueDate: new Date(dto.dueDate),
+          assigneeId, createdById: user.id,
+          leadId: dto.leadId, dealId: dto.dealId, contactId: dto.contactId,
+        },
+        include,
+      });
+      await this.notifications.taskAssigned(tx, created, user.id); // no-op when assigned to themselves
+      return created;
     });
     return presentTask(task);
   }
@@ -141,15 +146,19 @@ export class TasksService {
     if (!existing) throw new NotFoundException('Task not found');
     const assigneeId = await resolveAssignedUser(this.prisma, dto.assigneeId, user, existing.assigneeId, 'task');
 
-    const task = await this.prisma.task.update({
-      where: { id },
-      data: {
-        title: dto.title, description: dto.description, assigneeId,
-        dueDate: dto.dueDate ? new Date(dto.dueDate) : undefined,
-        status: dto.status,
-        completedAt: completedAtFor(existing, dto.status, new Date()),
-      },
-      include,
+    const task = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.task.update({
+        where: { id },
+        data: {
+          title: dto.title, description: dto.description, assigneeId,
+          dueDate: dto.dueDate ? new Date(dto.dueDate) : undefined,
+          status: dto.status,
+          completedAt: completedAtFor(existing, dto.status, new Date()),
+        },
+        include,
+      });
+      if (assigneeId !== existing.assigneeId) await this.notifications.taskAssigned(tx, updated, user.id);
+      return updated;
     });
     return presentTask(task);
   }

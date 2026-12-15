@@ -36,6 +36,7 @@ describe('AI assistant + automation (e2e)', () => {
   }
 
   async function wipe() {
+    await prisma.notification.deleteMany();
     await prisma.automationRun.deleteMany();
     await prisma.activity.deleteMany();
     await prisma.task.deleteMany();

@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { ActivityType, DealStage, Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { pageArgs, paginated } from '../common/dto/pagination.dto';
 import { ownerScope } from '../common/utils/ownership';
@@ -48,7 +49,7 @@ const DEAL_CSV_COLUMNS: CsvColumn<DealExportRow>[] = [
 
 @Injectable()
 export class DealsService {
-  constructor(private prisma: PrismaService, private leads: LeadsService) {}
+  constructor(private prisma: PrismaService, private leads: LeadsService, private notifications: NotificationsService) {}
 
   // ---------- reads ----------
 
@@ -243,6 +244,7 @@ export class DealsService {
       await tx.dealStageHistory.create({
         data: { dealId: id, fromStage: deal.stage, toStage: dto.stage, changedById: user.id },
       });
+      if (dto.stage !== deal.stage) await this.notifications.dealStageChanged(tx, result, deal.stage, dto.stage, user.id);
       if (dto.note) {
         await tx.activity.create({
           data: {

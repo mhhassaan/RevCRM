@@ -34,6 +34,7 @@ describe('Deals, Tasks, Activities (e2e)', () => {
   }
 
   async function wipe() {
+    await prisma.notification.deleteMany();
     await prisma.activity.deleteMany();
     await prisma.task.deleteMany();
     await prisma.dealStageHistory.deleteMany();
