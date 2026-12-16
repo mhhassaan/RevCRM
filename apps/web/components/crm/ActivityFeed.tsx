@@ -15,12 +15,14 @@ interface Props {
   statusChanges?: LeadStatusChange[];
   /** Render without the surrounding Card (used inside tabs). */
   bare?: boolean;
+  /** Archived records take no new notes: hide the composer. */
+  readOnly?: boolean;
 }
 
 const TYPES = toOptions(ACTIVITY_LABEL).map((o) => ({ value: o.value as ActivityType, label: o.label }));
 
 /** Composer (Note / Call / Email / Meeting, Ctrl+Enter to add) on top of the newest-first list of activities. */
-export function ActivityFeed({ activities, parent, onAdded, statusChanges = [], bare }: Props) {
+export function ActivityFeed({ activities, parent, onAdded, statusChanges = [], bare, readOnly }: Props) {
   const toast = useToast();
   const [type, setType] = useState<ActivityType>("NOTE");
   const [body, setBody] = useState("");
@@ -54,7 +56,7 @@ export function ActivityFeed({ activities, parent, onAdded, statusChanges = [], 
 
   const content = (
     <>
-      <form onSubmit={submit} className="my-3.5 overflow-hidden rounded-lg border border-slate-200 bg-white focus-within:border-indigo-600 focus-within:ring-2 focus-within:ring-indigo-100">
+      {readOnly ? <div className="h-3" /> : <form onSubmit={submit} className="my-3.5 overflow-hidden rounded-lg border border-slate-200 bg-white focus-within:border-indigo-600 focus-within:ring-2 focus-within:ring-indigo-100">
         <textarea
           aria-label="Activity text"
           placeholder="Add a note or log a call"
@@ -70,7 +72,7 @@ export function ActivityFeed({ activities, parent, onAdded, statusChanges = [], 
           <span className="ml-auto flex items-center gap-1 text-xs text-slate-500"><Kbd>Ctrl</Kbd><Kbd>Enter</Kbd></span>
           <Button type="submit" size="sm" disabled={saving || !body.trim()}>{saving ? "Adding..." : "Add"}</Button>
         </div>
-      </form>
+      </form>}
       {error && <div className="mb-3"><Alert>{error}</Alert></div>}
       {rows.length === 0 ? <p className="py-6 text-center text-slate-500">No activity yet.</p> : (
         <ul>

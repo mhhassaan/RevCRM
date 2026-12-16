@@ -20,13 +20,15 @@ interface Props {
   /** Controlled "Add task" dialog: pass both to open it from elsewhere (e.g. the tab bar) and hide the inline button. */
   addOpen?: boolean;
   onAddOpenChange?: (open: boolean) => void;
+  /** false on archived records: no "Add task" button (the API refuses it too). Default true. */
+  canAdd?: boolean;
 }
 
 /** The "Created when ..." hint for rule-made tasks. */
 export const AUTOMATION_HINT = "Created automatically by an automation rule";
 
 /** Tasks of one lead / deal / contact: tick to complete, untick to reopen, "Add task" dialog. */
-export function TasksCard({ tasks, link, onChanged, bare, addOpen, onAddOpenChange }: Props) {
+export function TasksCard({ tasks, link, onChanged, bare, addOpen, onAddOpenChange, canAdd = true }: Props) {
   const toast = useToast();
   const [localAdding, setLocalAdding] = useState(false);
   const controlled = onAddOpenChange !== undefined;
@@ -52,7 +54,7 @@ export function TasksCard({ tasks, link, onChanged, bare, addOpen, onAddOpenChan
 
   const content = (
     <>
-      {!controlled && (
+      {!controlled && canAdd && (
         <div className="mb-2 flex justify-end">
           <Button size="sm" variant="secondary" onClick={() => setAdding(true)} icon={faPlus}>Add task</Button>
         </div>

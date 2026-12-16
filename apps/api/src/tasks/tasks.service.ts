@@ -5,6 +5,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { pageArgs, paginated } from '../common/dto/pagination.dto';
 import { ownerScope } from '../common/utils/ownership';
+import { assertNotArchived } from '../common/utils/archived';
 import { resolveAssignedUser } from '../common/utils/assignment';
 import { LeadsService } from '../leads/leads.service';
 import { DealsService } from '../deals/deals.service';
@@ -117,12 +118,16 @@ export class TasksService {
       throw new BadRequestException('A task must be linked to a lead, a deal or a contact');
     }
     // Linked lead / deal must be visible to the user (others' records => 404)
-    const [, , contact] = await Promise.all([
+    const [lead, deal, contact] = await Promise.all([
       dto.leadId ? this.leads.findAccessibleOrThrow(dto.leadId, user) : null,
       dto.dealId ? this.deals.findAccessibleOrThrow(dto.dealId, user) : null,
       dto.contactId ? this.prisma.contact.findUnique({ where: { id: dto.contactId } }) : true,
     ]);
     if (!contact) throw new BadRequestException('Contact not found');
+    // Archived records are read-only: no new work on them until they are restored
+    assertNotArchived(lead, 'lead');
+    assertNotArchived(deal, 'deal');
+    if (contact !== true) assertNotArchived(contact, 'contact');
     const assigneeId = await resolveAssignedUser(this.prisma, dto.assigneeId, user, undefined, 'task');
 
     const task = await this.prisma.$transaction(async (tx) => {

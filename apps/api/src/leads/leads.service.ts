@@ -6,6 +6,8 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { pageArgs, paginated } from '../common/dto/pagination.dto';
 import { ownerScope } from '../common/utils/ownership';
+import { assertNotArchived } from '../common/utils/archived';
+import { assertLinksUsable } from '../common/utils/links';
 import { withNumericValue } from '../common/utils/decimal';
 import { capRows, CsvExport, EXPORT_FETCH_ROWS, isoDate } from '../common/utils/csv-export';
 import { CsvColumn, toCsv } from '../common/utils/csv';
@@ -375,7 +377,8 @@ export class LeadsService {
 
   async update(id: string, dto: UpdateLeadDto, user: AuthUser) {
     const existing = await this.findAccessibleOrThrow(id, user);
-    const [ownerId] = await Promise.all([this.resolveOwner(dto.ownerId, user, existing.ownerId), this.assertLinksExist(dto)]);
+    assertNotArchived(existing, 'lead');
+    const [ownerId] = await Promise.all([this.resolveOwner(dto.ownerId, user, existing.ownerId), this.assertLinksExist(dto, existing)]);
 
     // Did the status actually change? (PATCH with the same status is not a change.)
     const statusChangedTo = dto.status && dto.status !== existing.status ? dto.status : null;
@@ -459,13 +462,14 @@ export class LeadsService {
     return owner.id;
   }
 
-  /** companyId / contactId must point at real rows, otherwise a clear 400 (not a DB error). */
-  private async assertLinksExist(dto: { companyId?: string | null; contactId?: string | null }) {
-    const [company, contact] = await Promise.all([
-      dto.companyId ? this.prisma.company.findUnique({ where: { id: dto.companyId } }) : true,
-      dto.contactId ? this.prisma.contact.findUnique({ where: { id: dto.contactId } }) : true,
-    ]);
-    if (!company) throw new BadRequestException('Company not found');
-    if (!contact) throw new BadRequestException('Contact not found');
+  /**
+   * companyId / contactId must point at real, non-archived rows, otherwise a clear 400 (not a DB error).
+   * `current` is the lead's existing links on update: re-sending a link that did not change is always fine.
+   */
+  private assertLinksExist(
+    dto: { companyId?: string | null; contactId?: string | null },
+    current: { companyId: string | null; contactId: string | null } = { companyId: null, contactId: null },
+  ) {
+    return assertLinksUsable(this.prisma, dto, current);
   }
 }

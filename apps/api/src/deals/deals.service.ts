@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { ActivityType, DealStage, LeadStatus, Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AutomationService } from '../automation/automation.service';
@@ -6,6 +6,8 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { pageArgs, paginated } from '../common/dto/pagination.dto';
 import { ownerScope } from '../common/utils/ownership';
+import { assertNotArchived } from '../common/utils/archived';
+import { assertLinksUsable } from '../common/utils/links';
 import { withNumericValue } from '../common/utils/decimal';
 import { resolveAssignedUser } from '../common/utils/assignment';
 import { LeadsService } from '../leads/leads.service';
@@ -192,13 +194,14 @@ export class DealsService {
   async create(dto: CreateDealDto, user: AuthUser) {
     // A rep can only attach deals to their own leads (someone else's lead => 404)
     const lead = await this.leads.findAccessibleOrThrow(dto.leadId, user);
-    if (lead.archivedAt) throw new BadRequestException('Cannot create a deal on an archived lead');
+    assertNotArchived(lead, 'lead');
     const companyId = dto.companyId === undefined ? lead.companyId : dto.companyId;
     const contactId = dto.contactId === undefined ? lead.contactId : dto.contactId;
     // Admin default owner: the lead's owner (or the admin if the lead is unowned)
     const [ownerId] = await Promise.all([
       resolveAssignedUser(this.prisma, dto.ownerId, user, lead.ownerId, 'deal'),
-      this.assertLinksExist(companyId, contactId),
+      // The lead's own links are not re-checked (the lead may point at a company archived since)
+      assertLinksUsable(this.prisma, { companyId, contactId }, { companyId: lead.companyId, contactId: lead.contactId }),
     ]);
 
     const stage = dto.stage ?? 'NEW_OPPORTUNITY';
@@ -227,9 +230,10 @@ export class DealsService {
 
   async update(id: string, dto: UpdateDealDto, user: AuthUser) {
     const existing = await this.findAccessibleOrThrow(id, user);
+    assertNotArchived(existing, 'deal');
     const [ownerId] = await Promise.all([
       resolveAssignedUser(this.prisma, dto.ownerId, user, existing.ownerId, 'deal'),
-      this.assertLinksExist(dto.companyId, dto.contactId),
+      assertLinksUsable(this.prisma, dto, existing),
     ]);
     const updated = await this.prisma.deal.update({
       where: { id },
@@ -257,8 +261,9 @@ export class DealsService {
     await this.findAccessibleOrThrow(id, user); // 404 for other reps' deals, before any lock is taken
 
     const updated = await this.prisma.$transaction(async (tx) => {
-      const [locked] = await tx.$queryRaw<{ stage: DealStage }[]>`SELECT "stage" FROM "Deal" WHERE "id" = ${id}::uuid FOR UPDATE`;
+      const [locked] = await tx.$queryRaw<{ stage: DealStage; archivedAt: Date | null }[]>`SELECT "stage", "archivedAt" FROM "Deal" WHERE "id" = ${id}::uuid FOR UPDATE`;
       if (!locked) throw new NotFoundException('Deal not found');
+      assertNotArchived(locked, 'deal'); // archived deals are read-only, a stage change included
       const fromStage = locked.stage;
 
       if (dto.stage === fromStage) {
@@ -326,15 +331,5 @@ export class DealsService {
     await this.findAccessibleOrThrow(id, user);
     const deal = await this.prisma.deal.update({ where: { id }, data: { archivedAt }, include: rowInclude });
     return withNumericValue(deal);
-  }
-
-  /** companyId / contactId must point at real rows, otherwise a clear 400 (not a DB error). */
-  private async assertLinksExist(companyId?: string | null, contactId?: string | null) {
-    const [company, contact] = await Promise.all([
-      companyId ? this.prisma.company.findUnique({ where: { id: companyId } }) : true,
-      contactId ? this.prisma.contact.findUnique({ where: { id: contactId } }) : true,
-    ]);
-    if (!company) throw new BadRequestException('Company not found');
-    if (!contact) throw new BadRequestException('Contact not found');
   }
 }
