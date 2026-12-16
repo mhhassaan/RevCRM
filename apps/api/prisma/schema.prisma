@@ -169,6 +169,8 @@ model Lead {
   @@index([ownerId])
   @@index([email])
   @@index([name])
+  @@index([companyId])
+  @@index([contactId])
 }
 
 model Deal {
@@ -199,6 +201,8 @@ model Deal {
   @@index([ownerId])
   @@index([leadId])
   @@index([closedAt])
+  @@index([companyId])
+  @@index([contactId])
 }
 
 model DealStageHistory {
@@ -251,6 +255,9 @@ model Task {
   notifications Notification[]
 
   @@index([assigneeId, status, dueDate])
+  @@index([leadId])
+  @@index([dealId])
+  @@index([contactId])
 }
 
 model Activity {

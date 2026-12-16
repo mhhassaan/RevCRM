@@ -109,6 +109,35 @@ describe('Input validation: dates and NUL characters (e2e)', () => {
     });
   });
 
+  describe('names and titles are trimmed and cannot be blank', () => {
+    const ZERO = '00000000-0000-4000-8000-000000000000';
+    it.each([
+      ['user name', '/api/users', { email: 'blank@test.local', password: 'Password123!' }, 'name'],
+      ['lead name', '/api/leads', {}, 'name'],
+      ['company name', '/api/companies', {}, 'name'],
+      ['contact first name', '/api/contacts', { lastName: 'Ok' }, 'firstName'],
+      ['contact last name', '/api/contacts', { firstName: 'Ok' }, 'lastName'],
+      ['deal title', '/api/deals', { value: 1, leadId: ZERO }, 'title'],
+      ['task title', '/api/tasks', { dueDate: '2026-12-31', leadId: ZERO }, 'title'],
+    ])('%s: whitespace only -> 400', async (_what, path, rest, field) => {
+      const res = await t.post(path, admin, { ...rest, [field]: '   \t ' });
+      expect(res.status).toBe(400);
+      expect(res.body.message.join(' ')).toContain(`${field} should not be empty`);
+    });
+
+    it('surrounding spaces are removed when saving, for create and update', async () => {
+      const created = (await t.post('/api/users', admin, { name: '  Ana Rep  ', email: 'ana@test.local', password: 'Password123!' }).expect(201)).body;
+      expect(created.name).toBe('Ana Rep');
+      expect((await t.patch(`/api/users/${created.id}`, admin, { name: '  Ana B  ' }).expect(200)).body.name).toBe('Ana B');
+      await t.patch(`/api/users/${created.id}`, admin, { name: '   ' }).expect(400);
+      expect((await t.post('/api/leads', admin, { name: '  Zed  ' }).expect(201)).body.name).toBe('Zed');
+      expect((await t.post('/api/companies', admin, { name: '  Acme  ' }).expect(201)).body.name).toBe('Acme');
+      expect((await t.post('/api/contacts', admin, { firstName: ' A ', lastName: ' B ' }).expect(201)).body).toMatchObject({ firstName: 'A', lastName: 'B' });
+      expect((await t.post('/api/deals', admin, { title: '  Deal  ', value: 1, leadId: lead.id }).expect(201)).body.title).toBe('Deal');
+      expect((await t.post('/api/tasks', admin, { title: '  Task  ', dueDate: '2026-12-31', leadId: lead.id }).expect(201)).body.title).toBe('Task');
+    });
+  });
+
   it('keeps the clock sane: a due date a day ahead is accepted', async () => {
     await t.post('/api/tasks', admin, { title: 'T', dueDate: new Date(Date.now() + DAY).toISOString(), leadId: lead.id }).expect(201);
   });
