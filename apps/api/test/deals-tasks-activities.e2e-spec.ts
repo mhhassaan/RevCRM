@@ -4,6 +4,7 @@ import { Role } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
+import { AutomationService } from '../src/automation/automation.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { configureApp } from '../src/setup';
 
@@ -130,21 +131,22 @@ describe('Deals, Tasks, Activities (e2e)', () => {
       await patch(`/api/deals/${asAdmin.id}`, repA, { ownerId: repB.id }).expect(403);
     });
 
-    it('stage change writes history + closedAt, reopening clears it, same stage is 400', async () => {
+    it('stage change writes history + closedAt, reopening clears it, same stage is a no-op', async () => {
       const deal = await newDeal(repA, leadA.id);
 
       const won = await patch(`/api/deals/${deal.id}/stage`, repA, { stage: 'WON' }).expect(200);
       expect(won.body.stage).toBe('WON');
       expect(won.body.closedAt).not.toBeNull();
 
-      const same = await patch(`/api/deals/${deal.id}/stage`, repA, { stage: 'WON' }).expect(400);
-      expect(same.body.message).toBe('Deal is already in stage WON');
+      const same = await patch(`/api/deals/${deal.id}/stage`, repA, { stage: 'WON' }).expect(200);
+      expect(same.body.stage).toBe('WON');
+      expect(same.body.closedAt).toBe(won.body.closedAt); // unchanged
 
       const reopened = await patch(`/api/deals/${deal.id}/stage`, repA, { stage: 'PROPOSAL' }).expect(200);
       expect(reopened.body.closedAt).toBeNull();
 
       const detail = (await get(`/api/deals/${deal.id}`, repA).expect(200)).body;
-      // newest first, with who changed it; creation + 2 changes (the rejected one wrote nothing)
+      // newest first, with who changed it; creation + 2 changes (the same-stage request wrote nothing)
       expect(detail.history.map((h: any) => [h.fromStage, h.toStage])).toEqual([
         ['WON', 'PROPOSAL'], ['NEW_OPPORTUNITY', 'WON'], [null, 'NEW_OPPORTUNITY'],
       ]);
@@ -169,9 +171,10 @@ describe('Deals, Tasks, Activities (e2e)', () => {
       expect(row.stage).toBe('NEW_OPPORTUNITY');
       expect(row.closedAt).toBeNull();
 
-      // Force a failure INSIDE the transaction: a NUL character passes validation but Postgres refuses
-      // to store it, so the note's Activity insert fails AFTER the deal update and history insert ran.
-      await patch(`/api/deals/${deal.id}/stage`, repA, { stage: 'WON', note: 'bad\u0000note' }).expect(500);
+      // Force a failure INSIDE the transaction: the automation step throws AFTER the deal update and history insert ran.
+      const spy = jest.spyOn(app.get(AutomationService), 'onDealStageChanged').mockRejectedValueOnce(new Error('boom'));
+      await patch(`/api/deals/${deal.id}/stage`, repA, { stage: 'WON', note: 'fine' }).expect(500);
+      spy.mockRestore();
       row = await prisma.deal.findUniqueOrThrow({ where: { id: deal.id } });
       expect(row.stage).toBe('NEW_OPPORTUNITY'); // deal update + history insert were rolled back
       expect(row.closedAt).toBeNull();

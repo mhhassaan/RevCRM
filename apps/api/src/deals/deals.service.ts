@@ -244,26 +244,45 @@ export class DealsService {
     return withNumericValue(updated);
   }
 
-  /** Stage + closedAt + history row (+ optional note) + lead conversion on Won + automation (tasks) all in ONE transaction. */
+  /**
+   * Stage + closedAt + history row (+ optional note) + lead conversion on Won + automation (tasks), all in ONE transaction.
+   *
+   * The deal row is locked (SELECT ... FOR UPDATE) and its CURRENT stage is read inside the transaction,
+   * so two moves at the same time run one after the other and each sees the other's result. That keeps
+   * history, closedAt and notifications true when a button is double-clicked or two users move the same deal.
+   * Moving a deal to the stage it is already in is a no-op (200, deal returned unchanged, no history row,
+   * no notification, no automation); if a note was sent it is saved as a plain note on the deal.
+   */
   async changeStage(id: string, dto: ChangeStageDto, user: AuthUser) {
-    const deal = await this.findAccessibleOrThrow(id, user);
-    const { closedAt } = computeStageChange(deal.stage, dto.stage, new Date());
+    await this.findAccessibleOrThrow(id, user); // 404 for other reps' deals, before any lock is taken
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      const [locked] = await tx.$queryRaw<{ stage: DealStage }[]>`SELECT "stage" FROM "Deal" WHERE "id" = ${id}::uuid FOR UPDATE`;
+      if (!locked) throw new NotFoundException('Deal not found');
+      const fromStage = locked.stage;
+
+      if (dto.stage === fromStage) {
+        if (dto.note) {
+          await tx.activity.create({
+            data: { type: ActivityType.NOTE, body: dto.note.slice(0, 5000), dealId: id, authorId: user.id },
+          });
+        }
+        return tx.deal.findUniqueOrThrow({ where: { id }, include: rowInclude });
+      }
+
+      const { closedAt } = computeStageChange(fromStage, dto.stage, new Date());
       const result = await tx.deal.update({ where: { id }, data: { stage: dto.stage, closedAt }, include: rowInclude });
       await tx.dealStageHistory.create({
-        data: { dealId: id, fromStage: deal.stage, toStage: dto.stage, changedById: user.id },
+        data: { dealId: id, fromStage, toStage: dto.stage, changedById: user.id },
       });
-      if (dto.stage !== deal.stage) {
-        await this.notifications.dealStageChanged(tx, result, deal.stage, dto.stage, user.id);
-        if (dto.stage === DealStage.WON) await this.convertLeadOnWin(tx, result, user.id);
-        await this.automation.onDealStageChanged(tx, { deal: result, previousStage: deal.stage, newStage: dto.stage, actorId: user.id });
-      }
+      await this.notifications.dealStageChanged(tx, result, fromStage, dto.stage, user.id);
+      if (dto.stage === DealStage.WON) await this.convertLeadOnWin(tx, result, user.id);
+      await this.automation.onDealStageChanged(tx, { deal: result, previousStage: fromStage, newStage: dto.stage, actorId: user.id });
       if (dto.note) {
         await tx.activity.create({
           data: {
             type: ActivityType.NOTE,
-            body: `Stage changed from ${STAGE_LABEL[deal.stage]} to ${STAGE_LABEL[dto.stage]}: ${dto.note}`.slice(0, 5000),
+            body: `Stage changed from ${STAGE_LABEL[fromStage]} to ${STAGE_LABEL[dto.stage]}: ${dto.note}`.slice(0, 5000),
             dealId: id,
             authorId: user.id,
           },

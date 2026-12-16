@@ -166,7 +166,7 @@ describe('Automation rules (e2e)', () => {
       await moveDeal(deal.id, repA, 'PROPOSAL').expect(200);
       await moveDeal(deal.id, repA, 'NEGOTIATION').expect(200);
       await moveDeal(deal.id, repA, 'PROPOSAL').expect(200);
-      await moveDeal(deal.id, repA, 'PROPOSAL').expect(400); // same stage is rejected by the stage rules
+      await moveDeal(deal.id, repA, 'PROPOSAL').expect(200); // same stage is a no-op (no history, no second task)
       expect(await tasksOf({ dealId: deal.id })).toHaveLength(1);
       expect(await runs(PROPOSAL)).toBe(1);
     });

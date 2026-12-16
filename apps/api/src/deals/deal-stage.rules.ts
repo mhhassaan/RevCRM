@@ -6,7 +6,8 @@ export const isClosedStage = (stage: DealStage) => stage === DealStage.WON || st
 
 /**
  * Pure business rule for moving a deal between stages (no database access, easy to unit-test).
- *  - Moving to the stage it is already in is rejected (400).
+ *  - Moving to the stage it is already in is rejected (400). DealsService.changeStage answers a same-stage
+ *    request itself (a no-op) and never gets here with equal stages; creating a deal passes `null`.
  *  - Entering WON/LOST stamps `closedAt = now`; moving to any open stage clears it (re-opened).
  *  - Any other move is allowed, including backwards: reps correct mistakes.
  * `current` is null when the deal is being created.
