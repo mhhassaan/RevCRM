@@ -15,8 +15,8 @@ const base = {
 describe('buildLeadContext', () => {
   it('includes the useful fields', () => {
     const text = buildLeadContext(base);
-    for (const s of ['Jane Doe', 'Acme (industry: Software)', 'QUALIFIED', 'HIGH', 'REFERRAL', 'Interested in the pro plan',
-      'Discussed pricing', 'Pro plan, stage PROPOSAL, value 5000', '2026-02-01', 'Send quote', 'first name: Sara']) {
+    for (const s of ['Jane Doe', 'Acme (industry: Software)', 'Status: Qualified', 'Priority: High', 'Source: Referral', '[Call 2026-01-05', 'Interested in the pro plan',
+      'Discussed pricing', 'Pro plan, stage Proposal, value 5000', '2026-02-01', 'Send quote', 'first name: Sara']) {
       expect(text).toContain(s);
     }
     expect(text).not.toContain('Rep'); // only the first name of the owner

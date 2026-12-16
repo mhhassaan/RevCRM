@@ -1,12 +1,12 @@
 "use client";
 import { useState, type FormEvent } from "react";
 import { useCurrentUser } from "@/components/AppShell";
-import { Alert, Button, Input, Modal, Select, Textarea } from "@/components/ui";
+import { Alert, Button, Input, Modal, SearchSelect, Select, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
 import { errText } from "@/lib/errors";
-import { fromLocalInput, TASK_STATUS_LABEL, toLocalInput, toOptions } from "@/lib/format";
+import { fromLocalInput, STAGE_LABEL, TASK_STATUS_LABEL, toLocalInput, toOptions } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
-import type { Contact, Deal, Lead, Paginated, Task, TaskStatus, UserOption } from "@/lib/types";
+import type { Contact, Deal, Lead, Task, TaskStatus, UserOption } from "@/lib/types";
 
 /** Which record a new task is attached to. Setting one of these locks the link (prefilled from a detail page). */
 export interface TaskLink {
@@ -46,11 +46,8 @@ function TaskForm({ task, link, onClose, onSaved }: Omit<Props, "open">) {
   const [linkType, setLinkType] = useState<LinkType>(prefilled ?? "leadId");
   const [linkId, setLinkId] = useState(prefilled ? link![prefilled]! : "");
 
-  // Only load the dropdown for the chosen link type (and only when the user must pick)
+  // The record picker only shows when the user must choose (not when editing or opened from a record page)
   const pick = !editing && !locked;
-  const leads = useApi<Paginated<Lead>>(pick && linkType === "leadId" ? "/leads" : null, { pageSize: 100 });
-  const deals = useApi<Paginated<Deal>>(pick && linkType === "dealId" ? "/deals" : null, { pageSize: 100 });
-  const contacts = useApi<Paginated<Contact>>(pick && linkType === "contactId" ? "/contacts" : null, { pageSize: 100 });
   const users = useApi<UserOption[]>(isAdmin ? "/users/options" : null);
 
   // Lazy initial state: runs once on mount (the default due date is "tomorrow")
@@ -64,11 +61,6 @@ function TaskForm({ task, link, onClose, onSaved }: Omit<Props, "open">) {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
-
-  const options =
-    linkType === "leadId" ? (leads.data?.data ?? []).map((l) => ({ value: l.id, label: l.name }))
-    : linkType === "dealId" ? (deals.data?.data ?? []).map((d) => ({ value: d.id, label: d.title }))
-    : (contacts.data?.data ?? []).map((c) => ({ value: c.id, label: `${c.firstName} ${c.lastName}` }));
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -109,13 +101,22 @@ function TaskForm({ task, link, onClose, onSaved }: Omit<Props, "open">) {
             options={(Object.keys(LINK_LABEL) as LinkType[]).map((k) => ({ value: k, label: LINK_LABEL[k] }))}
           />
           <div className="sm:col-span-2">
-            <Select
-              label={`${LINK_LABEL[linkType]} *`}
-              required
-              value={linkId}
-              onChange={(e) => setLinkId(e.target.value)}
-              options={[{ value: "", label: `Select a ${LINK_LABEL[linkType].toLowerCase()}...` }, ...options]}
-            />
+            {/* keyed by type so switching Lead / Deal / Contact starts a fresh search */}
+            {linkType === "leadId" && (
+              <SearchSelect<Lead> key="leadId" label="Lead *" required noun="lead" endpoint="/leads" value={linkId}
+                onChange={setLinkId} getLabel={(l) => l.name} getSub={(l) => l.company?.name ?? l.companyName ?? undefined}
+                placeholder="Search leads by name, company, email" />
+            )}
+            {linkType === "dealId" && (
+              <SearchSelect<Deal> key="dealId" label="Deal *" required noun="deal" endpoint="/deals" value={linkId}
+                onChange={setLinkId} getLabel={(d) => d.title} getSub={(d) => STAGE_LABEL[d.stage]}
+                placeholder="Search deals by title" />
+            )}
+            {linkType === "contactId" && (
+              <SearchSelect<Contact> key="contactId" label="Contact *" required noun="contact" endpoint="/contacts" value={linkId}
+                onChange={setLinkId} getLabel={(c) => `${c.firstName} ${c.lastName}`} getSub={(c) => c.company?.name ?? c.email ?? undefined}
+                placeholder="Search contacts by name, company, email" />
+            )}
           </div>
         </div>
       )}

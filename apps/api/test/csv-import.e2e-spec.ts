@@ -32,6 +32,7 @@ describe('CSV import (e2e)', () => {
     await prisma.automationRun.deleteMany();
     await prisma.dealStageHistory.deleteMany();
     await prisma.deal.deleteMany();
+    await prisma.leadStatusHistory.deleteMany();
     await prisma.lead.deleteMany();
     await prisma.contact.deleteMany();
     await prisma.company.deleteMany();
@@ -199,6 +200,7 @@ describe('CSV import (e2e)', () => {
     await prisma.lead.create({ data: { name: '=cmd|x', email: 'a@x.com', phone: '+15550100', ownerId: repA.id, status: 'QUALIFIED', source: 'REFERRAL', priority: 'HIGH', notes: 'a, "b"\nc', companyName: 'Free Text' } });
     await prisma.lead.create({ data: { name: 'Plain', ownerId: null } });
     const csv = await exportCsv('leads', admin);
+    await prisma.leadStatusHistory.deleteMany();
     await prisma.lead.deleteMany();
     const dry = await post('leads', admin, csv, true).expect(200);
     expect(dry.body).toMatchObject({ total: 2, valid: 2, errors: [], warnings: [] });

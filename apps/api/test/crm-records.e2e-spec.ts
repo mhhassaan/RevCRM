@@ -41,6 +41,7 @@ describe('Leads, Companies, Contacts (e2e)', () => {
     await prisma.activity.deleteMany();
     await prisma.task.deleteMany();
     await prisma.deal.deleteMany();
+    await prisma.leadStatusHistory.deleteMany();
     await prisma.lead.deleteMany();
     await prisma.contact.deleteMany();
     await prisma.company.deleteMany();
@@ -108,6 +109,22 @@ describe('Leads, Companies, Contacts (e2e)', () => {
       expect(res.body.activities.map((a: any) => a.body)).toEqual(['second', 'first']);
       expect(res.body.activities[0].author.name).toBe('repa');
       expect(res.body.tasks[0].assignee.name).toBe('repa');
+    });
+
+    it('search matches phone, typed company name and linked company name; reps only find their own', async () => {
+      const company = (await post('/api/companies', repA, { name: 'Linked Industries' })).body;
+      await post('/api/leads', repA, { name: 'By phone', phone: '+44 7700 900123' });
+      await post('/api/leads', repA, { name: 'By typed company', companyName: 'Typed Widgets' });
+      await post('/api/leads', repA, { name: 'By linked company', companyId: company.id });
+      await post('/api/leads', repB, { name: 'Not mine', companyName: 'Typed Widgets', phone: '+44 7700 900123' });
+      const names = async (q: string, who = repA) => (await get(`/api/leads?search=${encodeURIComponent(q)}`, who)).body.data.map((l: any) => l.name);
+      expect(await names('900123')).toEqual(['By phone']);
+      expect(await names('typed widg')).toEqual(['By typed company']);
+      expect(await names('LINKED ind')).toEqual(['By linked company']);
+      expect(await names('typed widg', admin)).toHaveLength(2);
+      const csv = await get(`/api/leads/export?search=${encodeURIComponent('linked')}`, repA).expect(200);
+      expect(csv.text).toContain('By linked company');
+      expect(csv.text).not.toContain('By phone');
     });
 
     it('search, filters and pagination meta', async () => {
@@ -224,6 +241,13 @@ describe('Leads, Companies, Contacts (e2e)', () => {
       expect(asAdmin.leads).toHaveLength(2);
     });
 
+    it('search matches website and industry', async () => {
+      await post('/api/companies', repA, { name: 'Zeta Ltd', website: 'https://zeta-labs.io', industry: 'Biotech' });
+      await post('/api/companies', repA, { name: 'Other' });
+      expect((await get('/api/companies?search=ZETA-LABS', repA)).body.data.map((c: any) => c.name)).toEqual(['Zeta Ltd']);
+      expect((await get('/api/companies?search=biotech', repA)).body.data.map((c: any) => c.name)).toEqual(['Zeta Ltd']);
+    });
+
     it('list: shared directory, search, pagination, archive hides', async () => {
       await post('/api/companies', repA, { name: 'Zeta Ltd' });
       const b = (await post('/api/companies', repB, { name: 'Alpha Inc' })).body;
@@ -273,6 +297,18 @@ describe('Leads, Companies, Contacts (e2e)', () => {
       expect((await get('/api/contacts?search=stone', repA)).body.meta.total).toBe(1);
       expect((await get('/api/contacts?search=jane@acme', repA)).body.meta.total).toBe(1);
       expect((await get(`/api/contacts?companyId=${company.id}`, repA)).body.data.map((c: any) => c.lastName)).toEqual(['Doe']);
+    });
+
+    it('search matches full name, phone and company name', async () => {
+      const company = (await post('/api/companies', repA, { name: 'Globex Corp' })).body;
+      await post('/api/contacts', repA, { firstName: 'Olivia', lastName: 'Evans', phone: '+1 555 0100', companyId: company.id });
+      await post('/api/contacts', repA, { firstName: 'Evan', lastName: 'Olivier' });
+      const names = async (q: string) => (await get(`/api/contacts?search=${encodeURIComponent(q)}`, repA)).body.data.map((c: any) => `${c.firstName} ${c.lastName}`);
+      expect(await names('Olivia Evans')).toEqual(['Olivia Evans']);
+      expect(await names('evans olivia')).toEqual(['Olivia Evans']); // word order does not matter
+      expect(await names('555 0100')).toEqual(['Olivia Evans']);
+      expect(await names('globex')).toEqual(['Olivia Evans']);
+      expect(await names('olivi')).toHaveLength(2);
     });
 
     it('contact with a nonexistent companyId is rejected', async () => {

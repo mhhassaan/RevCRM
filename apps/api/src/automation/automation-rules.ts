@@ -51,7 +51,7 @@ export const AUTOMATION_RULES: Record<RuleKey, RuleDefinition> = {
   [RULE_DEAL_WON_KICKOFF]: {
     name: 'Won deal kick-off',
     trigger: 'A deal moves to Won',
-    action: 'Create a kick-off task for the deal and mark its lead Converted',
+    action: 'Create a kick-off task for the deal',
     defaultDueInDays: 1,
     notificationBody: 'Created automatically when the deal was won.',
   },

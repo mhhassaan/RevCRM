@@ -8,7 +8,7 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 |---|---|---|
 | Login with email + password | ✅ | `POST /api/auth/login` (`api/auth/`), page `web/app/login/page.tsx` |
 | Two roles: admin and sales rep | ✅ | `Role` enum in `schema.prisma`; `@Roles()` + `RolesGuard` (`api/common/`) |
-| Admin manages users (create, activate/deactivate) | ✅ | `api/users/`, page `web/app/(app)/users/page.tsx`; e2e `auth-users.e2e-spec.ts` |
+| Admin manages users (create, edit name and role, activate/deactivate) | ✅ | `api/users/`, page `web/app/(app)/users/page.tsx` (Edit dialog); an admin cannot change their own role and the last active admin cannot be demoted; changing a role does not move the user's records; e2e `auth-users.e2e-spec.ts` |
 | Deactivated users cannot log in / use the API | ✅ | user reloaded per request in `api/auth/jwt.strategy.ts`; tests "rejects an existing token after the user is deactivated" |
 | Reps see only their own leads/deals/tasks | ✅ | `ownerScope()` in `api/common/utils/ownership.ts`, used by the services; e2e 404 tests |
 | Admin sees everything and can assign owners | ✅ | `api/common/utils/assignment.ts`; leads/deals/tasks services |
@@ -21,7 +21,8 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 | Create / edit / view leads with name, email, phone, company, source, status, priority, notes | ✅ | `api/leads/`, `web/app/(app)/leads/`, `web/components/crm/LeadForm.tsx` |
 | Statuses New, Contacted, Qualified, Converted, Lost | ✅ | `LeadStatus` enum |
 | Assign owner | ✅ | `ownerId` (admin only for others), `LeadForm` |
-| Search, filter (status, source, priority, owner), sort, pagination on the server | ✅ | `api/leads/dto/list-leads.dto.ts`, `leads.service.ts`; e2e `crm-records.e2e-spec.ts` |
+| Search (name, email, phone, company name typed or linked), filter (status, source, priority, owner), sort, pagination on the server | ✅ | `api/leads/dto/list-leads.dto.ts`, `leads.service.ts` `buildWhere` (shared with the CSV export); e2e `crm-records.e2e-spec.ts` |
+| Status history of a lead | ✅ | `LeadStatusHistory` (create, every status change, Won conversion), `statusHistory` on `GET /leads/:id`, rows in the lead Activity tab; e2e `lead-status-history.e2e-spec.ts` |
 | Archive / restore (soft delete) | ✅ | `POST /leads/:id/archive`, `/restore`, `archivedAt` |
 | Lead detail with related deals, tasks, activities | ✅ | `GET /leads/:id`, `web/app/(app)/leads/[id]/page.tsx` |
 
@@ -31,7 +32,8 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 |---|---|---|
 | CRUD for contacts and companies | ✅ | `api/contacts/`, `api/companies/`, pages under `web/app/(app)/` |
 | Contact belongs to a company; leads/deals link to companies and contacts | ✅ | FKs in `schema.prisma`; forms `ContactForm`, `LeadForm`, `DealFormModal` |
-| Search and pagination | ✅ | `list-contacts.dto.ts`, `list-companies.dto.ts` |
+| Search and pagination | ✅ | contacts: first/last/full name, email, phone, company name; companies: name, website, industry (`list-contacts.dto.ts`, `list-companies.dto.ts`, shared `buildWhere`) |
+| Record pickers are not limited to the first 100 rows | ✅ | `web/components/ui/SearchSelect.tsx` (async search combobox) in the deal, task, contact and lead forms |
 | Detail pages show related records | ✅ | `GET /companies/:id`, `GET /contacts/:id` (reps see only their own leads/deals) |
 | Edit rule | ⚠️ | Shared directory: everyone reads, rep edits only what they created, admin edits all (`assertCanModify`). Interpretation of the brief, documented in the README. |
 
@@ -43,6 +45,7 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 | Pipeline stages New opportunity -> In discussion -> Proposal -> Negotiation -> Won / Lost | ✅ | `DealStage` enum, `deal-stage.rules.ts`, `web/components/crm/StageControl.tsx` |
 | Stage history | ✅ | `DealStageHistory`, written in the same transaction (`deals.service.ts` `changeStage`), shown on the deal page |
 | Closed date handling | ✅ | `closedAt` set on Won/Lost, cleared on reopen (`deal-stage.rules.spec.ts`) |
+| Winning a deal converts its lead | ✅ | core rule in `deals.service.ts` (`convertLeadOnWin`), same transaction, independent of the automation rules; skipped for archived or already Converted leads; moving the deal back does not un-convert the lead; e2e `automation-rules.e2e-spec.ts` |
 | Money stored precisely, non-negative | ✅ | `Decimal(12,2)`, DB `CHECK (value >= 0)` |
 | List with search, stage/owner filters, sort, pagination | ✅ | `list-deals.dto.ts`, `web/app/(app)/deals/page.tsx` |
 
@@ -179,5 +182,5 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 | In-app notifications | ✅ `NotificationsService` (written in the causing transaction), `/notifications` endpoints, `NotificationBell.tsx`; e2e `notifications.e2e-spec.ts`; no retention policy |
 | CSV import | ✅ `POST /leads|contacts|companies/import` (`{ csv, dryRun }`), `api/src/common/utils/csv-parse.ts` + `csv-import.ts`, row-level report, all-or-nothing commit; web `components/crm/ImportCsvButton.tsx` |
 | Lead scoring | ✅ computed on read, explained by factors (`lead-score.ts`, unit + `lead-score.e2e-spec.ts`); plus computed next follow-up and a follow-up filter |
-| More automation rules | ✅ four built-in rules (first contact, Qualified follow-up, Proposal follow-up, Won kick-off + lead Converted), admin on/off and due days (`AutomationRule`, `GET/PATCH /automation/rules`, `web/app/(app)/automations/page.tsx`); unit `automation.service.spec.ts`, e2e `automation-rules.e2e-spec.ts` |
+| More automation rules | ✅ four built-in rules (first contact, Qualified follow-up, Proposal follow-up, Won kick-off task), admin on/off and due days (`AutomationRule`, `GET/PATCH /automation/rules`, `web/app/(app)/automations/page.tsx`); unit `automation.service.spec.ts`, e2e `automation-rules.e2e-spec.ts`; open automatic tasks follow a lead to its new owner (`lead-task-reassignment.e2e-spec.ts`) |
 | Sales trend charts | ✅ `GET /dashboard/trends` (`api/dashboard/trends.ts`), `web/components/charts/BarChart.tsx`; unit `trends.spec.ts`, e2e `dashboard.e2e-spec.ts` |

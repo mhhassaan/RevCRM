@@ -2,11 +2,11 @@
 import { Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
 import { faPlus } from "@fortawesome/free-solid-svg-icons";
 import { api } from "@/lib/api";
-import type { Paginated, User } from "@/lib/types";
+import type { Paginated, Role, User } from "@/lib/types";
 import { useCurrentUser } from "@/components/AppShell";
 import { Page } from "@/components/Page";
 import { PageHeader } from "@/components/PageHeader";
-import { Alert, Badge, Button, ConfirmDialog, EmptyState, Input, Modal, Pagination, Table, Tooltip, TBody, Td, Th, THead, useToast } from "@/components/ui";
+import { Alert, Badge, Button, ConfirmDialog, EmptyState, Input, Modal, Pagination, Select, Table, Tooltip, TBody, Td, Th, THead, useToast } from "@/components/ui";
 import { errText } from "@/lib/errors";
 import { initials } from "@/lib/format";
 import { useOnNewParam } from "@/lib/hooks";
@@ -30,6 +30,7 @@ function Users() {
   const [error, setError] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [target, setTarget] = useState<User | null>(null); // user pending activate / deactivate confirmation
+  const [editing, setEditing] = useState<User | null>(null);
   const [busy, setBusy] = useState(false);
   useOnNewParam(() => setShowCreate(true));
 
@@ -102,7 +103,8 @@ function Users() {
                 <Td>{u.role === "ADMIN" ? "Admin" : "Sales rep"}</Td>
                 <Td><Badge tone={u.isActive ? "green" : "gray"} dot>{u.isActive ? "Active" : "Inactive"}</Badge></Td>
                 <Td className="text-right">
-                  <span className="inline-flex justify-end">
+                  <span className="inline-flex justify-end gap-1.5">
+                    <Button size="sm" variant="secondary" onClick={() => setEditing(u)}>Edit</Button>
                     {self ? <Tooltip content="You cannot deactivate your own account">{button}</Tooltip> : button}
                   </span>
                 </Td>
@@ -118,6 +120,12 @@ function Users() {
         open={showCreate}
         onClose={() => setShowCreate(false)}
         onCreated={(name) => { setShowCreate(false); setPage(1); load(); toast(`User created: ${name}`); }}
+      />
+      <EditUserModal
+        user={editing}
+        isSelf={editing?.id === me.id}
+        onClose={() => setEditing(null)}
+        onSaved={(name) => { setEditing(null); load(); toast(`Saved ${name}`); }}
       />
       <ConfirmDialog
         open={!!target}
@@ -168,5 +176,58 @@ function CreateUserModal({ open, onClose, onCreated }: { open: boolean; onClose:
         </div>
       </form>
     </Modal>
+  );
+}
+
+const ROLE_OPTIONS = [{ value: "SALES_REP", label: "Sales rep" }, { value: "ADMIN", label: "Admin" }];
+
+function EditUserModal({ user, isSelf, onClose, onSaved }: { user: User | null; isSelf: boolean; onClose: () => void; onSaved: (name: string) => void }) {
+  return (
+    <Modal open={!!user} title="Edit user" onClose={onClose}>
+      {/* keyed so the form state always starts from the selected user */}
+      {user && <EditUserForm key={user.id} user={user} isSelf={isSelf} onClose={onClose} onSaved={onSaved} />}
+    </Modal>
+  );
+}
+
+function EditUserForm({ user, isSelf, onClose, onSaved }: { user: User; isSelf: boolean; onClose: () => void; onSaved: (name: string) => void }) {
+  const [name, setName] = useState(user.name);
+  const [role, setRole] = useState<Role>(user.role);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      // Own role is never sent: the API refuses it and the select is disabled anyway
+      await api(`/users/${user.id}`, { method: "PATCH", body: isSelf ? { name } : { name, role } });
+      onSaved(name.trim());
+    } catch (err) {
+      setError(errText(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-2.5">
+      <p className="text-slate-500">{user.email}</p>
+      <Input label="Name" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
+      <Select
+        label="Role"
+        value={role}
+        disabled={isSelf}
+        onChange={(e) => setRole(e.target.value as Role)}
+        options={ROLE_OPTIONS}
+        hint={isSelf ? "You cannot change your own role." : "Changing the role does not move their leads, deals or tasks."}
+      />
+      {error && <Alert>{error}</Alert>}
+      <div className="flex justify-end gap-2 pt-2">
+        <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+        <Button type="submit" disabled={saving || !name.trim()}>{saving ? "Saving..." : "Save"}</Button>
+      </div>
+    </form>
   );
 }

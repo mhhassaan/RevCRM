@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ActivityType, DealStage, LeadStatus, Prisma, TaskSource } from '@prisma/client';
+import { DealStage, LeadStatus, Prisma, TaskSource } from '@prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -10,7 +10,7 @@ import {
 export { RULE_LEAD_QUALIFIED_FOLLOW_UP, RULE_LEAD_CREATED_FIRST_CONTACT, RULE_DEAL_PROPOSAL_FOLLOW_UP, RULE_DEAL_WON_KICKOFF };
 
 type LeadRef = { id: string; name: string; ownerId: string | null };
-type DealRef = { id: string; title: string; ownerId: string; leadId: string };
+type DealRef = { id: string; title: string; ownerId: string };
 
 export interface LeadStatusChange {
   lead: LeadRef;
@@ -43,12 +43,14 @@ interface TaskSpec {
  *   LEAD_CREATED_FIRST_CONTACT  lead created                 -> "First contact" task
  *   LEAD_QUALIFIED_FOLLOW_UP    lead becomes Qualified       -> follow-up task
  *   DEAL_PROPOSAL_FOLLOW_UP     deal moves to Proposal       -> follow-up task
- *   DEAL_WON_KICKOFF            deal moves to Won            -> kick-off task + lead set to Converted
+ *   DEAL_WON_KICKOFF            deal moves to Won            -> kick-off task
  *
  * Semantics: every rule fires ONCE PER ENTITY, the first time the event happens. Moving a lead
  * away from Qualified and back later does not create another task. A disabled rule does nothing
  * and records nothing, so it is not "used up": it fires on the next new event after being enabled
  * again. Turning a rule on never back-fills past events.
+ * Rules only create tasks. "Winning a deal converts its lead" is NOT a rule: it always happens,
+ * in DealsService, whatever the rules are set to.
  */
 @Injectable()
 export class AutomationService {
@@ -113,33 +115,14 @@ export class AutomationService {
     }), actorId));
   }
 
-  /**
-   * Deal won: kick-off task, and the deal's lead becomes Converted (unless it already is, or is
-   * archived). The status is written directly, NOT through onLeadStatusChanged, so converting a lead
-   * can never trigger the lead rules. Runs in the caller's transaction, once per deal.
-   */
+  /** Deal won: the kick-off task. (Converting the lead is core deal logic, see DealsService.) */
   private async kickOff(tx: Prisma.TransactionClient, deal: DealRef, actorId: string): Promise<boolean> {
-    const task = await this.fireOnce(tx, RULE_DEAL_WON_KICKOFF, deal.id, () => ({
+    return !!(await this.fireOnce(tx, RULE_DEAL_WON_KICKOFF, deal.id, () => ({
       title: `Kick-off: ${deal.title}`,
       description: 'Created automatically because this deal was won.',
       assigneeId: deal.ownerId,
       dealId: deal.id,
-    }), actorId);
-    if (!task) return false;
-
-    const lead = await tx.lead.findUnique({ where: { id: deal.leadId }, select: { id: true, status: true, archivedAt: true } });
-    if (lead && !lead.archivedAt && lead.status !== LeadStatus.CONVERTED) {
-      await tx.lead.update({ where: { id: lead.id }, data: { status: LeadStatus.CONVERTED } });
-      await tx.activity.create({
-        data: {
-          type: ActivityType.NOTE,
-          body: `Status set to Converted because deal ${deal.title} was won`.slice(0, 5000),
-          leadId: lead.id,
-          authorId: actorId,
-        },
-      });
-    }
-    return true;
+    }), actorId));
   }
 
   // ---------- shared machinery ----------

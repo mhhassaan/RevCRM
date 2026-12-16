@@ -54,6 +54,17 @@ export class ContactsService {
           { firstName: { contains: s, mode: 'insensitive' } },
           { lastName: { contains: s, mode: 'insensitive' } },
           { email: { contains: s, mode: 'insensitive' } },
+          { phone: { contains: s, mode: 'insensitive' } },
+          { company: { is: { name: { contains: s, mode: 'insensitive' } } } },
+          // "Olivia Evans": every word of the term must match the first or the last name
+          ...(/\s/.test(s) ? [{
+            AND: s.split(/\s+/).map((w) => ({
+              OR: [
+                { firstName: { contains: w, mode: 'insensitive' as const } },
+                { lastName: { contains: w, mode: 'insensitive' as const } },
+              ],
+            })),
+          }] : []),
         ],
       }),
     };

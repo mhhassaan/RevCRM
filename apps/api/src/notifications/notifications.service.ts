@@ -46,10 +46,13 @@ export class NotificationsService {
     return true;
   }
 
-  leadAssigned(tx: Prisma.TransactionClient, lead: { id: string; name: string; ownerId: string | null }, actorId: string) {
+  /** `movedTasks` = open automatic tasks that moved to the new owner together with the lead. */
+  leadAssigned(tx: Prisma.TransactionClient, lead: { id: string; name: string; ownerId: string | null }, actorId: string, movedTasks = 0) {
     return this.notify(tx, {
       recipientId: lead.ownerId, actorId, type: NotificationType.LEAD_ASSIGNED,
-      title: `Lead assigned to you: ${lead.name}`, leadId: lead.id,
+      title: `Lead assigned to you: ${lead.name}`,
+      body: movedTasks > 0 ? `Includes ${movedTasks} open ${movedTasks === 1 ? 'task' : 'tasks'}.` : undefined,
+      leadId: lead.id,
     });
   }
 

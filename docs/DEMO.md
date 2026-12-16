@@ -46,8 +46,8 @@ Two browser windows (one normal, one private): **admin** and **Sara**. Logins fr
 2. In the deal panel click the stage button (**Stage: New opportunity**) and choose **Proposal**: **Follow up on proposal** task appears in the panel.
 3. Click **Deals** in the sidebar, switch **Table** to **Board**. Focus a card, press `Shift` + `Right` to move it one stage; or use the card's "Move ... to another stage" menu. Drag another card between columns.
 4. Move `Demo Deal` to **Won** (stage menu or card menu): a confirmation dialog asks for an optional note, click **Mark as won**.
-5. Open the deal: stage history shows every step, and a **Kick-off: Demo Deal** task exists. Open the lead: its status is now **Converted**.
-   - *Talking point:* "Board, stage menu and keyboard all call the same `PATCH /deals/:id/stage`: stage, history row, `closedAt`, note, task and lead conversion are one transaction."
+5. Open the deal: stage history shows every step, and a **Kick-off: Demo Deal** task exists. Open the lead: its status is now **Converted**, and the **Activity** tab shows who changed the status and when (quiet rows between the notes).
+   - *Talking point:* "Board, stage menu and keyboard all call the same `PATCH /deals/:id/stage`: stage, history row, `closedAt`, note, lead conversion and the kick-off task are one transaction. Converting the lead is core logic, not a rule: it happens even if the kick-off rule is off."
 
 ## 5. Tasks (0.5 min)
 
@@ -55,7 +55,7 @@ Two browser windows (one normal, one private): **admin** and **Sara**. Logins fr
 
 ## 6. Notifications, as Sara (0.5 min)
 
-1. As admin open a lead and assign it to Sara (Edit, Owner, **Save changes**).
+1. As admin create a lead with Owner **Unassigned** (the form says automatic tasks go to you until it has an owner), then open it, **Edit**, set Owner to Sara, **Save changes**: its **First contact** task moves to Sara.
 2. In Sara's window the bell in the top bar shows a new unread count (refresh or refocus the window). Click it, click the item: the lead opens and the item is marked read.
 
 ## 7. AI summary and email draft (1 min)
@@ -74,7 +74,9 @@ Two browser windows (one normal, one private): **admin** and **Sara**. Logins fr
 ## 9. Automations page and command palette, as admin (0.5 min)
 
 1. Click **Automations**: four rules with run counts. Toggle **Won deal kick-off** off and on, change a **Due in** days value; reload: it persisted.
-2. Press `Ctrl K`, type part of a lead name, press `Enter`: you jump to it.
+2. Press `Ctrl K`, type part of a lead name, press `Enter`: you jump to it. In the Leads search box type a company name or part of a phone number; in Contacts type a full name such as `Olivia Evans`.
+3. Open **Users**, click **Edit** on a rep: change their role (Admin / Sales rep) and **Save**. Your own row has the role field disabled.
+4. In **New deal** click **Linked lead** and type: the list searches as you type (arrow keys and `Enter` work, `Esc` closes the list).
 
 ## 10. Rep versus admin, API docs (0.5 min)
 

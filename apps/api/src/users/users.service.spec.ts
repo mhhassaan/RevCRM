@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { UsersService } from './users.service';
 
 describe('UsersService', () => {
@@ -6,7 +6,7 @@ describe('UsersService', () => {
   let service: UsersService;
 
   beforeEach(() => {
-    prisma = { user: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn() } };
+    prisma = { user: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn(), count: jest.fn() } };
     service = new UsersService(prisma);
   });
 
@@ -19,6 +19,29 @@ describe('UsersService', () => {
     await service.setStatus('other', false, 'me');
     await service.setStatus('me', true, 'me');
     expect(prisma.user.update).toHaveBeenCalledTimes(2);
+  });
+
+  describe('update', () => {
+    it('refuses to change your own role but allows renaming yourself', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'me', role: 'ADMIN', isActive: true });
+      await expect(service.update('me', { role: 'SALES_REP' as any }, 'me')).rejects.toBeInstanceOf(BadRequestException);
+      await service.update('me', { name: 'New', role: 'ADMIN' as any }, 'me');
+      expect(prisma.user.update).toHaveBeenCalledTimes(1);
+    });
+
+    it('never demotes the last active admin', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'x', role: 'ADMIN', isActive: true });
+      prisma.user.count.mockResolvedValue(0);
+      await expect(service.update('x', { role: 'SALES_REP' as any }, 'someone')).rejects.toBeInstanceOf(ConflictException);
+      prisma.user.count.mockResolvedValue(1);
+      await service.update('x', { role: 'SALES_REP' as any }, 'someone');
+      expect(prisma.user.update).toHaveBeenCalledTimes(1);
+    });
+
+    it('404 for an unknown user', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      await expect(service.update('nope', { name: 'x' }, 'me')).rejects.toBeInstanceOf(NotFoundException);
+    });
   });
 
   it('rejects a duplicate email with 409', async () => {

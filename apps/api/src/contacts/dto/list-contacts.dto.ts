@@ -6,7 +6,7 @@ import { ToBoolean } from '../../common/transforms/transforms';
 export const CONTACT_SORT_FIELDS = ['createdAt', 'updatedAt', 'lastName', 'firstName'] as const;
 
 export class ListContactsDto extends PaginationDto {
-  @ApiPropertyOptional({ description: 'Case-insensitive match on first name, last name or email' })
+  @ApiPropertyOptional({ description: 'Case-insensitive match on first name, last name, full name ("Olivia Evans"), email, phone or company name' })
   @IsOptional() @IsString()
   search?: string;
 

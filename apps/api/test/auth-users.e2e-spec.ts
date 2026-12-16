@@ -33,8 +33,17 @@ describe('Auth & Users (e2e)', () => {
     await app.init();
     prisma = app.get(PrismaService);
   });
-  afterAll(() => app.close());
-  beforeEach(() => prisma.user.deleteMany());
+  afterAll(async () => {
+    await prisma.leadStatusHistory.deleteMany();
+    await prisma.lead.deleteMany();
+    await prisma.user.deleteMany();
+    await app.close();
+  });
+  beforeEach(async () => {
+    await prisma.leadStatusHistory.deleteMany();
+    await prisma.lead.deleteMany(); // a test below leaves a lead behind (users are ON DELETE RESTRICT)
+    await prisma.user.deleteMany();
+  });
 
   describe('POST /api/auth/login', () => {
     it('sets an httpOnly access_token cookie and returns the user without passwordHash', async () => {
@@ -176,6 +185,30 @@ describe('Auth & Users (e2e)', () => {
       expect(res.body).toMatchObject({ name: 'Renamed', role: 'ADMIN' });
     });
 
+    it('role changes: not your own, not by a rep, demoting another admin works and keeps their data', async () => {
+      const admin = await makeUser('admin@test.local', Role.ADMIN);
+      const other = await makeUser('other-admin@test.local', Role.ADMIN);
+      const rep = await makeUser('rep@test.local');
+      const cookie = await loginCookie('admin@test.local');
+      const patchUser = (id: string, body: object, c = cookie) => http().patch(`/api/users/${id}`).set('Cookie', c).send(body);
+
+      const self = await patchUser(admin.id, { role: 'SALES_REP' }).expect(400);
+      expect(self.body.message).toMatch(/own role/i);
+      await patchUser(admin.id, { name: 'Still admin', role: 'ADMIN' }).expect(200); // same role is not a change
+      expect((await prisma.user.findUniqueOrThrow({ where: { id: admin.id } })).role).toBe('ADMIN');
+
+      await patchUser(rep.id, { role: 'SUPERUSER' }).expect(400);
+      await http().patch(`/api/users/${other.id}`).set('Cookie', await loginCookie('rep@test.local')).send({ role: 'SALES_REP' }).expect(403);
+
+      // demote the other admin: their leads stay theirs and they lose admin access at once
+      await prisma.lead.create({ data: { name: 'Theirs', ownerId: other.id } });
+      const otherCookie = await loginCookie('other-admin@test.local');
+      await http().get('/api/users').set('Cookie', otherCookie).expect(200);
+      await patchUser(other.id, { role: 'SALES_REP' }).expect(200);
+      await http().get('/api/users').set('Cookie', otherCookie).expect(403);
+      expect(await prisma.lead.count({ where: { ownerId: other.id } })).toBe(1);
+    });
+
     it('returns 400 for an invalid UUID and 404 for an unknown id', async () => {
       await makeUser('admin@test.local', Role.ADMIN);
       const cookie = await loginCookie('admin@test.local');
@@ -183,6 +216,7 @@ describe('Auth & Users (e2e)', () => {
       const res = await http().patch('/api/users/00000000-0000-4000-8000-000000000000/status')
         .set('Cookie', cookie).send({ isActive: false }).expect(404);
       expect(res.body).toMatchObject({ statusCode: 404, error: 'Not Found' });
+      await http().patch('/api/users/00000000-0000-4000-8000-000000000000').set('Cookie', cookie).send({ name: 'x' }).expect(404);
     });
   });
 });
