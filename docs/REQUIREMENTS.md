@@ -126,7 +126,7 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 
 | Requirement | Status | Where |
 |---|---|---|
-| Primary keys, foreign keys, constraints | ✅ | `schema.prisma`; UUID PKs; FKs `ON DELETE RESTRICT` (cascade only for stage history) |
+| Primary keys, foreign keys, constraints | ✅ | `schema.prisma`; UUID PKs; FKs `ON DELETE RESTRICT`; cascade only for history and notification rows (`DealStageHistory`, `LeadStatusHistory`, `Notification`), `SET NULL` for optional actor links |
 | Timestamps | ✅ | `createdAt`/`updatedAt` on all mutable tables; `archivedAt`, `closedAt`, `completedAt` |
 | Invalid relationships prevented | ✅ | FKs, DB CHECKs (`task_has_parent`, `activity_has_parent`, `deal_value_non_negative`), unique constraints, service-level checks (e.g. inactive assignee rejected) |
 | ERD | ✅ | `docs/ERD.md` (Mermaid) and `docs/erd.png` |

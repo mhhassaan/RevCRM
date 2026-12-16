@@ -39,7 +39,7 @@ Roles are `ADMIN` and `SALES_REP`. Ownership is enforced in services (via an `ow
 
 ### Soft delete
 
-"Delete" sets `archivedAt`. Archived rows are hidden by default (`includeArchived=true` shows them) and can be restored; history, activities and deals are never orphaned. Foreign keys are `RESTRICT`, so hard deletes cannot corrupt data either.
+"Delete" sets `archivedAt`. Archived rows are hidden by default (`includeArchived=true` shows them) and can be restored; history, activities and deals are never orphaned. Foreign keys are `RESTRICT` (so hard deletes of referenced records cannot corrupt data), except the history and notification rows, which cascade from the record they describe (`DealStageHistory`, `LeadStatusHistory`, `Notification`).
 
 ### Deal stage history and `closedAt`
 

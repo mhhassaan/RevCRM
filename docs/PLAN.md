@@ -61,7 +61,7 @@ Enums: `Role { ADMIN SALES_REP }`, `LeadStatus { NEW CONTACTED QUALIFIED CONVERT
 - **Activity**: id, type (default NOTE), body, leadId?, dealId?, authorId → User, createdAt. DB CHECK: leadId or dealId is set. Indexes leadId, dealId.
 - **AutomationRun**: id, rule (string), entityId (uuid), taskId?, createdAt. **@@unique([rule, entityId])** — this is the idempotency guard: the run row and the task are inserted in one transaction, so a duplicate event hits the unique constraint and creates nothing.
 - Money is stored as `Decimal(12,2)`; API returns it as a number.
-- FKs use `onDelete: Restrict` except history (cascade). Raw-SQL CHECK constraints live in the migration.
+- FKs use `onDelete: Restrict` except history and notification rows (cascade) and optional actor links (set null). Raw-SQL CHECK constraints live in the migration.
 
 ## Automation (Phase 5)
 Rule `LEAD_QUALIFIED_FOLLOW_UP`: when a lead's status changes to `QUALIFIED` (from anything else, or a lead is created as `QUALIFIED`), create a task "Follow up with qualified lead: <name>" due in 2 days, assigned to the lead owner (or the acting user if unowned), `createdById = null`, `source = AUTOMATION`, linked to the lead.

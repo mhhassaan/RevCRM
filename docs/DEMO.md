@@ -39,6 +39,14 @@ Two browser windows (one normal, one private): **admin** and **Sara**. Logins fr
 4. Change the status to Contacted and back to Qualified: no third task.
    - *Talking point:* "The task is created in the same transaction as the lead change. Idempotency is a database rule: a unique (rule, entity) row in `AutomationRun` inserted with `ON CONFLICT DO NOTHING`."
 5. Back on **Activity**: choose **Call**, write "Called about pricing", **Add**.
+6. On the **Tasks** tab click **Add task**: title `Send pricing sheet`, pick a due date and time, leave the assignee, **Create task**. The task shows in the list and in **Next follow-up** if it is the soonest.
+
+## 3b. Companies and contacts (1 min)
+
+1. Click **Companies**, **New company**: name `Demo Co`, an industry, **Create company**. Open it: its contacts, leads and deals are listed (empty for now).
+2. Click **Contacts**, **New contact**: first name `Dana`, last name `Demo`, company `Demo Co`, **Create contact**.
+3. Go back to `Demo Lead`, **Edit**, pick **Linked company** `Demo Co`, **Save changes**. The company name in the header is now a link, and the company page lists the lead. On the deal form (step 4) a contact can be linked the same way.
+   - *Talking point:* "A contact that works at a company can only be linked together with that company; the API answers 400 for a mismatch. Archived companies and contacts cannot be linked."
 
 ## 4. Deals: stage menu, board and Won (1.5 min)
 

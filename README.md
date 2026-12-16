@@ -191,7 +191,7 @@ These are the key decisions. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explai
 - **Layering:** one NestJS module per area. Controllers handle HTTP, services hold the rules, and only services touch Prisma.
 - **Auth:** a JWT in an httpOnly cookie, behind a same-origin Next.js proxy. The user is reloaded on every request, so deactivation and role changes apply at once.
 - **Ownership:** enforced in the services. A rep asking for another rep's record gets 404, not 403, so the API never reveals that it exists.
-- **Archive, not delete:** records get an `archivedAt` and can be restored. Foreign keys are `RESTRICT`.
+- **Archive, not delete:** records get an `archivedAt` and can be restored. Foreign keys are `RESTRICT`, except history and notification rows, which cascade from their record.
 - **History in the same transaction:** deal stage changes and lead status changes write their history rows in the same transaction as the change.
 - **Automation:** rules are code; their on/off switch and due days are stored. A unique `(rule, entityId)` row with `ON CONFLICT DO NOTHING` makes each rule fire once, even under concurrent requests.
 - **AI:** the key stays on the server, and email and phone are never sent to the model. Errors map to 503 (no key), 504 (timeout) and 502 (bad output).
