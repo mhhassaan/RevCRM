@@ -43,7 +43,13 @@ export class CompaniesService {
   buildWhere(q: ExportCompaniesDto): Prisma.CompanyWhereInput {
     return {
       ...(q.includeArchived ? {} : { archivedAt: null }),
-      ...(q.search?.trim() && { name: { contains: q.search.trim(), mode: 'insensitive' } }),
+      ...(q.search?.trim() && {
+        OR: [
+          { name: { contains: q.search.trim(), mode: 'insensitive' } },
+          { website: { contains: q.search.trim(), mode: 'insensitive' } },
+          { industry: { contains: q.search.trim(), mode: 'insensitive' } },
+        ],
+      }),
     };
   }
 

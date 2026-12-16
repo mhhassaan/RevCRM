@@ -9,7 +9,7 @@ export const LEAD_SORT_FIELDS = ['createdAt', 'updatedAt', 'name', 'status', 'pr
 export const FOLLOW_UP_FILTERS = ['overdue', 'due_week', 'none'] as const;
 
 export class ListLeadsDto extends PaginationDto {
-  @ApiPropertyOptional({ description: 'Case-insensitive match on name or email' })
+  @ApiPropertyOptional({ description: 'Case-insensitive match on name, email, phone, company name (typed or linked)' })
   @IsOptional() @IsString()
   search?: string;
 

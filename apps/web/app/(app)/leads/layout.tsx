@@ -153,7 +153,7 @@ function LeadsShell({ children }: { children: ReactNode }) {
               ref={searchRef}
               type="search"
               aria-label="Search leads"
-              placeholder="Search name, company, email"
+              placeholder="Search name, company, email, phone"
               autoComplete="off"
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}

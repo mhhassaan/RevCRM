@@ -134,6 +134,9 @@ export class LeadsService {
         OR: [
           { name: { contains: q.search.trim(), mode: 'insensitive' } },
           { email: { contains: q.search.trim(), mode: 'insensitive' } },
+          { phone: { contains: q.search.trim(), mode: 'insensitive' } },
+          { companyName: { contains: q.search.trim(), mode: 'insensitive' } },
+          { company: { is: { name: { contains: q.search.trim(), mode: 'insensitive' } } } },
         ],
       }),
     };

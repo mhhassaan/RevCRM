@@ -8,7 +8,7 @@ const config: MasterConfig<Contact> = {
   title: "Contacts",
   noun: "contact",
   basePath: "/contacts",
-  searchPlaceholder: "Search name, email, company",
+  searchPlaceholder: "Search name, company, email, phone",
   newLabel: "New contact",
   extraParams: ["companyId"],
   columns: "minmax(0,1.2fr) minmax(0,1fr)",

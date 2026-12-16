@@ -6,7 +6,7 @@ import { ToBoolean } from '../../common/transforms/transforms';
 export const COMPANY_SORT_FIELDS = ['createdAt', 'updatedAt', 'name'] as const;
 
 export class ListCompaniesDto extends PaginationDto {
-  @ApiPropertyOptional({ description: 'Case-insensitive match on name' })
+  @ApiPropertyOptional({ description: 'Case-insensitive match on name, website or industry' })
   @IsOptional() @IsString()
   search?: string;
 

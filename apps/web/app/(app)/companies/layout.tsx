@@ -8,7 +8,7 @@ const config: MasterConfig<Company> = {
   title: "Companies",
   noun: "company",
   basePath: "/companies",
-  searchPlaceholder: "Search name or industry",
+  searchPlaceholder: "Search name, website, industry",
   newLabel: "New company",
   columns: "minmax(0,1.2fr) minmax(0,1fr) 28px",
   formWidth: "max-w-md",
