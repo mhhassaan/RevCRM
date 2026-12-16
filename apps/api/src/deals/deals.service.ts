@@ -334,8 +334,15 @@ export class DealsService {
   }
 
   private async setArchived(id: string, user: AuthUser, archivedAt: Date | null) {
-    await this.findAccessibleOrThrow(id, user);
-    const deal = await this.prisma.deal.update({ where: { id }, data: { archivedAt }, include: rowInclude });
+    const existing = await this.findAccessibleOrThrow(id, user);
+    if (!archivedAt && existing.archivedAt) {
+      // Restoring a deal under an archived lead would leave an open deal on a hidden lead: restore the lead instead
+      const lead = await this.prisma.lead.findUniqueOrThrow({ where: { id: existing.leadId }, select: { archivedAt: true } });
+      assertNotArchived(lead, 'lead');
+    }
+    // Archiving twice must not move archivedAt: a lead's restore finds its deals by that exact timestamp
+    const data = archivedAt && existing.archivedAt ? {} : { archivedAt };
+    const deal = await this.prisma.deal.update({ where: { id }, data, include: rowInclude });
     return withNumericValue(deal);
   }
 }

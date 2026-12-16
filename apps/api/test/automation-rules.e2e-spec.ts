@@ -298,7 +298,8 @@ describe('Automation rules (e2e)', () => {
     });
 
     it('an archived lead is not converted (the task is still created)', async () => {
-      const deal = await newDeal(repA, lead.id);
+      // A Lost deal is not archived with its lead, so it can still be re-opened as Won afterwards
+      const deal = await newDeal(repA, lead.id, { stage: 'LOST' });
       await post(`/api/leads/${lead.id}/archive`, repA).expect(200);
       await moveDeal(deal.id, repA, 'WON').expect(200);
       expect((await prisma.lead.findUniqueOrThrow({ where: { id: lead.id } })).status).toBe('NEW');

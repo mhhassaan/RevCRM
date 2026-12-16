@@ -6,6 +6,7 @@ import { AuthUser } from '../common/decorators/current-user.decorator';
 import { pageArgs, paginated } from '../common/dto/pagination.dto';
 import { ownerScope } from '../common/utils/ownership';
 import { assertNotArchived } from '../common/utils/archived';
+import { NOT_ON_ARCHIVED_RECORD } from '../common/utils/task-scope';
 import { resolveAssignedUser } from '../common/utils/assignment';
 import { LeadsService } from '../leads/leads.service';
 import { DealsService } from '../deals/deals.service';
@@ -75,9 +76,11 @@ export class TasksService {
       ...(q.leadId && { leadId: q.leadId }),
       ...(q.dealId && { dealId: q.dealId }),
       ...(q.contactId && { contactId: q.contactId }),
-      // The view wins over `status`: upcoming/overdue only make sense for open tasks
-      ...(q.view === 'upcoming' ? { status: TaskStatus.PENDING, dueDate: { gte: now } }
-        : q.view === 'overdue' ? { status: TaskStatus.PENDING, dueDate: { lt: now } }
+      // The view wins over `status`: upcoming/overdue/open only make sense for pending tasks, and
+      // leave out tasks on archived leads and deals (All and the status filters still show them)
+      ...(q.view === 'upcoming' ? { status: TaskStatus.PENDING, dueDate: { gte: now }, ...NOT_ON_ARCHIVED_RECORD }
+        : q.view === 'overdue' ? { status: TaskStatus.PENDING, dueDate: { lt: now }, ...NOT_ON_ARCHIVED_RECORD }
+        : q.view === 'open' ? { status: TaskStatus.PENDING, ...NOT_ON_ARCHIVED_RECORD }
         : q.status && { status: q.status }),
     };
   }

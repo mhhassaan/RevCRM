@@ -67,7 +67,7 @@ function Dashboard() {
 
   const summary = useApi<DashboardSummary>(rangeError ? null : "/dashboard/summary", { from: range.from, to: range.to, ownerId });
   const trends = useApi<DashboardTrends>(rangeError ? null : "/dashboard/trends", { from: range.from, to: range.to, ownerId });
-  const due = useApi<Paginated<Task>>("/tasks", { view: "all", status: "PENDING", sortBy: "dueDate", sortOrder: "asc", pageSize: 6, assigneeId: ownerId });
+  const due = useApi<Paginated<Task>>("/tasks", { view: "open", sortBy: "dueDate", sortOrder: "asc", pageSize: 6, assigneeId: ownerId });
   const users = useApi<UserOption[]>(isAdmin ? "/users/options" : null);
 
   function pickPreset(value: Preset) {

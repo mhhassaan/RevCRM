@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { DealStage, LeadStatus, Prisma, Role, TaskStatus } from '@prisma/client';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
+import { NOT_ON_ARCHIVED_RECORD } from '../common/utils/task-scope';
 import { addDays, getAppTimeZone, todayIn, zonedDayStartUtc } from '../common/utils/timezone';
 import { DateRange, resolveDateRange } from './date-range';
 import { DashboardQueryDto } from './dto/dashboard-query.dto';
@@ -23,7 +24,9 @@ import { buildBuckets } from './trends';
  * Why: "how many leads are in each status" and "what is in the pipeline" only make sense as of
  * today, whereas "what did we win" is a question about a period.
  * All numbers are computed by the database (count / groupBy / aggregate); archived leads and deals
- * are always excluded. "Days" are local days of the workspace time zone, APP_TIMEZONE (see date-range.ts).
+ * are always excluded, and so are pending tasks linked to an archived lead or deal (open work nobody can act on).
+ * Won deals of an archived lead still count in won revenue: archiving a lead does not rewrite what was won.
+ * "Days" are local days of the workspace time zone, APP_TIMEZONE (see date-range.ts).
  */
 
 const OPEN_STAGES = [DealStage.NEW_OPPORTUNITY, DealStage.IN_DISCUSSION, DealStage.PROPOSAL, DealStage.NEGOTIATION];
@@ -162,7 +165,7 @@ export class DashboardService {
   }
 
   private async tasksSummary(ownerId: string | undefined, range: DateRange, now: Date) {
-    const pending = { ...this.taskWhere(ownerId), status: TaskStatus.PENDING };
+    const pending = { ...this.taskWhere(ownerId), status: TaskStatus.PENDING, ...NOT_ON_ARCHIVED_RECORD };
     const today = todayIn(getAppTimeZone(), now);
     const startOfToday = zonedDayStartUtc(today);
     const startOfTomorrow = zonedDayStartUtc(addDays(today, 1));
@@ -180,7 +183,7 @@ export class DashboardService {
   /** One row per sales rep (admin) or just the caller / chosen owner. Each metric is one groupBy by owner. */
   private async repsSummary(ownerId: string | undefined, range: DateRange, now: Date): Promise<RepSummaryDto[]> {
     const closedInRange = { closedAt: { gte: range.start, lt: range.endExclusive } };
-    const pendingTasks = { ...this.taskWhere(ownerId), status: TaskStatus.PENDING };
+    const pendingTasks = { ...this.taskWhere(ownerId), status: TaskStatus.PENDING, ...NOT_ON_ARCHIVED_RECORD };
     const [leads, open, won, pending, overdue] = await Promise.all([
       this.prisma.lead.groupBy({ by: ['ownerId'], where: this.leadWhere(ownerId), _count: { _all: true } }),
       this.prisma.deal.groupBy({

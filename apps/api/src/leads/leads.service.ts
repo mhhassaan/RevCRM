@@ -443,19 +443,34 @@ export class LeadsService {
   }
 
   archive(id: string, user: AuthUser) {
-    return this.setArchived(id, user, new Date());
+    return this.setArchived(id, user, true);
   }
 
   restore(id: string, user: AuthUser) {
-    return this.setArchived(id, user, null);
+    return this.setArchived(id, user, false);
   }
 
-  private async setArchived(id: string, user: AuthUser, archivedAt: Date | null) {
-    await this.findAccessibleOrThrow(id, user);
-    return this.prisma.lead.update({
-      where: { id },
-      data: { archivedAt },
-      include: { owner: ownerSelect, company: companySelect },
+  /**
+   * Archive / restore a lead, with its open deals, in one transaction.
+   *  - Archiving also archives the lead's OPEN deals (not Won/Lost, not already archived) with the SAME
+   *    archivedAt as the lead. Won and Lost deals are untouched, so won revenue stays true.
+   *  - Restoring brings back exactly the deals whose archivedAt equals the lead's archivedAt, so a deal
+   *    someone archived on its own earlier stays archived.
+   * Archiving an archived lead (or restoring a live one) changes nothing.
+   */
+  private async setArchived(id: string, user: AuthUser, archive: boolean) {
+    const lead = await this.findAccessibleOrThrow(id, user);
+    return this.prisma.$transaction(async (tx) => {
+      if (archive && !lead.archivedAt) {
+        const archivedAt = new Date();
+        await tx.deal.updateMany({ where: { leadId: id, archivedAt: null, stage: OPEN_DEAL_STAGES }, data: { archivedAt } });
+        return tx.lead.update({ where: { id }, data: { archivedAt }, include: { owner: ownerSelect, company: companySelect } });
+      }
+      if (!archive && lead.archivedAt) {
+        await tx.deal.updateMany({ where: { leadId: id, archivedAt: lead.archivedAt }, data: { archivedAt: null } });
+        return tx.lead.update({ where: { id }, data: { archivedAt: null }, include: { owner: ownerSelect, company: companySelect } });
+      }
+      return tx.lead.findUniqueOrThrow({ where: { id }, include: { owner: ownerSelect, company: companySelect } });
     });
   }
 
