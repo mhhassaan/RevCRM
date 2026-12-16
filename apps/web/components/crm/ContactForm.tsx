@@ -2,12 +2,10 @@
 import { useState, type FormEvent } from "react";
 import { api } from "@/lib/api";
 import { errText } from "@/lib/errors";
-import { useApi } from "@/lib/hooks";
-import type { Company, Contact, Paginated } from "@/lib/types";
-import { Alert, Button, Input, Select } from "@/components/ui";
+import type { Company, Contact } from "@/lib/types";
+import { Alert, Button, Input, SearchSelect } from "@/components/ui";
 
 export function ContactForm({ contact, onSaved, onCancel }: { contact?: Contact; onSaved: (c: Contact) => void; onCancel: () => void }) {
-  const companies = useApi<Paginated<Company>>("/companies", { pageSize: 100, sortBy: "name" });
   const [form, setForm] = useState({
     firstName: contact?.firstName ?? "",
     lastName: contact?.lastName ?? "",
@@ -48,11 +46,18 @@ export function ContactForm({ contact, onSaved, onCancel }: { contact?: Contact;
         <Input label="Phone" value={form.phone} onChange={set("phone")} />
       </div>
       <Input label="Job title" value={form.jobTitle} onChange={set("jobTitle")} />
-      <Select
+      <SearchSelect<Company>
         label="Company"
+        noun="company"
+        nounPlural="companies"
+        endpoint="/companies"
         value={form.companyId}
-        onChange={set("companyId")}
-        options={[{ value: "", label: "- None -" }, ...(companies.data?.data ?? []).map((c) => ({ value: c.id, label: c.name }))]}
+        onChange={(id) => setForm((f) => ({ ...f, companyId: id }))}
+        initialLabel={contact?.company?.name}
+        getLabel={(c) => c.name}
+        getSub={(c) => c.industry ?? undefined}
+        placeholder="None"
+        clearable
       />
       {error && <Alert>{error}</Alert>}
       <div className="flex justify-end gap-2">

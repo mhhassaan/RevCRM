@@ -2,6 +2,7 @@ export { Icon } from "./Icon";
 export { Button, buttonClass } from "./Button";
 export { Input, Field, fieldClass } from "./Input";
 export { Select } from "./Select";
+export { SearchSelect } from "./SearchSelect";
 export { Badge, Dot } from "./Badge";
 export { Card } from "./Card";
 export { Table, THead, TBody, Th, Td, Tr } from "./Table";

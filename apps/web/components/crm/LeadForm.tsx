@@ -4,9 +4,9 @@ import { api } from "@/lib/api";
 import { errText } from "@/lib/errors";
 import { PRIORITY_LABEL, SOURCE_LABEL, STATUS_LABEL, toOptions } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
-import type { Company, Lead, LeadSource, LeadStatus, Paginated, Priority, UserOption } from "@/lib/types";
+import type { Company, Lead, LeadSource, LeadStatus, Priority, UserOption } from "@/lib/types";
 import { useCurrentUser } from "@/components/AppShell";
-import { Alert, Button, Input, Select, Textarea } from "@/components/ui";
+import { Alert, Button, Input, SearchSelect, Select, Textarea } from "@/components/ui";
 
 interface Props {
   /** Pass an existing lead to edit it; omit to create. */
@@ -19,7 +19,6 @@ interface Props {
 export function LeadForm({ lead, onSaved, onCancel }: Props) {
   const me = useCurrentUser();
   const isAdmin = me.role === "ADMIN";
-  const companies = useApi<Paginated<Company>>("/companies", { pageSize: 100 });
   const users = useApi<UserOption[]>(isAdmin ? "/users/options" : null);
 
   const [form, setForm] = useState({
@@ -69,11 +68,18 @@ export function LeadForm({ lead, onSaved, onCancel }: Props) {
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Input label="Company name" value={form.companyName} onChange={set("companyName")} />
-        <Select
+        <SearchSelect<Company>
           label="Linked company"
+          noun="company"
+          nounPlural="companies"
+          endpoint="/companies"
           value={form.companyId}
-          onChange={set("companyId")}
-          options={[{ value: "", label: "None" }, ...(companies.data?.data ?? []).map((c) => ({ value: c.id, label: c.name }))]}
+          onChange={(id) => setForm((f) => ({ ...f, companyId: id }))}
+          initialLabel={lead?.company?.name}
+          getLabel={(c) => c.name}
+          getSub={(c) => c.industry ?? undefined}
+          placeholder="None"
+          clearable
         />
       </div>
       <div className="grid gap-4 sm:grid-cols-3">

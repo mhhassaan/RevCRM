@@ -1,12 +1,12 @@
 "use client";
 import { useState, type FormEvent } from "react";
 import { useCurrentUser } from "@/components/AppShell";
-import { Alert, Button, Input, Modal, Select } from "@/components/ui";
+import { Alert, Button, Input, Modal, SearchSelect, Select } from "@/components/ui";
 import { api } from "@/lib/api";
 import { errText } from "@/lib/errors";
 import { STAGE_LABEL, toOptions } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
-import type { Company, Contact, Deal, Lead, Paginated, UserOption } from "@/lib/types";
+import type { Company, Contact, Deal, Lead, UserOption } from "@/lib/types";
 
 interface Props {
   open: boolean;
@@ -32,10 +32,6 @@ function DealForm({ deal, defaultLeadId, onClose, onSaved }: Omit<Props, "open">
   const me = useCurrentUser();
   const isAdmin = me.role === "ADMIN";
   const editing = !!deal;
-  // Dropdown data: first 100 rows is plenty for this app (the API caps pageSize at 100)
-  const leads = useApi<Paginated<Lead>>(editing ? null : "/leads", { pageSize: 100 });
-  const companies = useApi<Paginated<Company>>("/companies", { pageSize: 100 });
-  const contacts = useApi<Paginated<Contact>>("/contacts", { pageSize: 100 });
   const users = useApi<UserOption[]>(isAdmin ? "/users/options" : null);
 
   const [form, setForm] = useState({
@@ -79,7 +75,6 @@ function DealForm({ deal, defaultLeadId, onClose, onSaved }: Omit<Props, "open">
     }
   }
 
-  const none = { value: "", label: "None" };
   return (
     <form onSubmit={submit} className="space-y-3">
       <Input label="Title" required value={form.title} onChange={set("title")} />
@@ -89,25 +84,44 @@ function DealForm({ deal, defaultLeadId, onClose, onSaved }: Omit<Props, "open">
         {!editing && <Select label="Stage" value={form.stage} onChange={set("stage")} options={toOptions(STAGE_LABEL)} />}
       </div>
       {!editing && (
-        <Select
+        <SearchSelect<Lead>
           label="Linked lead"
           required
+          noun="lead"
+          endpoint="/leads"
           value={form.leadId}
-          onChange={set("leadId")}
+          onChange={(id) => setForm((f) => ({ ...f, leadId: id }))}
           disabled={!!defaultLeadId}
-          options={[
-            { value: "", label: "Choose a lead" },
-            ...(leads.data?.data ?? []).map((l) => ({ value: l.id, label: l.name })),
-            // keep the locked lead visible even before the list has loaded
-            ...(defaultLeadId && !leads.data?.data.some((l) => l.id === defaultLeadId) ? [{ value: defaultLeadId, label: "This lead" }] : []),
-          ]}
+          getLabel={(l) => l.name}
+          getSub={(l) => l.company?.name ?? l.companyName ?? undefined}
+          placeholder="Search leads by name, company, email"
         />
       )}
       <div className="grid gap-3 sm:grid-cols-2">
-        <Select label="Company" value={form.companyId} onChange={set("companyId")}
-          options={[{ ...none, label: editing ? "None" : "Same as lead" }, ...(companies.data?.data ?? []).map((c) => ({ value: c.id, label: c.name }))]} />
-        <Select label="Contact" value={form.contactId} onChange={set("contactId")}
-          options={[{ ...none, label: editing ? "None" : "Same as lead" }, ...(contacts.data?.data ?? []).map((c) => ({ value: c.id, label: `${c.firstName} ${c.lastName}` }))]} />
+        <SearchSelect<Company>
+          label="Company"
+          noun="company"
+          nounPlural="companies"
+          endpoint="/companies"
+          value={form.companyId}
+          onChange={(id) => setForm((f) => ({ ...f, companyId: id }))}
+          initialLabel={deal?.company?.name}
+          getLabel={(c) => c.name}
+          getSub={(c) => c.industry ?? undefined}
+          placeholder={editing ? "None" : "Same as lead"}
+          clearable
+        />
+        <SearchSelect<Contact>
+          label="Contact"
+          noun="contact"
+          endpoint="/contacts"
+          value={form.contactId}
+          onChange={(id) => setForm((f) => ({ ...f, contactId: id }))}
+          getLabel={(c) => `${c.firstName} ${c.lastName}`}
+          getSub={(c) => c.company?.name ?? c.email ?? undefined}
+          placeholder={editing ? "None" : "Same as lead"}
+          clearable
+        />
       </div>
       {isAdmin && (
         <Select label="Owner" value={form.ownerId} onChange={set("ownerId")}
