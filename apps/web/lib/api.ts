@@ -45,12 +45,25 @@ async function toApiError(res: Response, path: string): Promise<ApiError> {
   return new ApiError(res.status, Array.isArray(msg) ? msg : [msg], (body as { report?: unknown }).report);
 }
 
+/**
+ * The browser's IANA zone (e.g. "Asia/Karachi"), sent with every call so the API counts days
+ * (dashboard ranges, "due today", CSV dates) in the user's zone unless APP_TIMEZONE fixes one for everyone.
+ */
+function zoneHeader(): Record<string, string> {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return tz ? { "X-Time-Zone": tz } : {};
+  } catch {
+    return {};
+  }
+}
+
 /** Tiny fetch wrapper: same-origin /api (proxied to Nest), sends the cookie, parses errors. */
 export async function api<T = unknown>(path: string, opts: Options = {}): Promise<T> {
   const res = await fetch(buildUrl(path, opts.query), {
     method: opts.method ?? "GET",
     credentials: "include",
-    headers: opts.body !== undefined ? { "Content-Type": "application/json" } : undefined,
+    headers: { ...zoneHeader(), ...(opts.body !== undefined ? { "Content-Type": "application/json" } : {}) },
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
   });
   if (res.ok) {
@@ -61,7 +74,7 @@ export async function api<T = unknown>(path: string, opts: Options = {}): Promis
 
 /** GET a file (CSV export). Same error handling as api(); returns the blob plus the server's file name. */
 export async function apiDownload(path: string, query?: Query): Promise<{ blob: Blob; filename: string; truncated: boolean }> {
-  const res = await fetch(buildUrl(path, query), { credentials: "include" });
+  const res = await fetch(buildUrl(path, query), { credentials: "include", headers: zoneHeader() });
   if (!res.ok) throw await toApiError(res, path);
   const filename = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "export.csv";
   return { blob: await res.blob(), filename, truncated: res.headers.get("X-Export-Truncated") === "true" };

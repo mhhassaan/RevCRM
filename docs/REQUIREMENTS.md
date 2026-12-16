@@ -62,7 +62,7 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 |---|---|---|
 | Key metrics: leads by status, new leads, pipeline, won value, win rate, tasks | ✅ | `api/dashboard/dashboard.service.ts`, `web/app/(app)/dashboard/page.tsx` |
 | Recent activity feed (extra) | ✅ | `GET /activities/recent` (scoped like its lead/deal, archived hidden); e2e in `deals-tasks-activities.e2e-spec.ts` |
-| Date range filter | ✅ | `from`/`to` query, `date-range.ts` (UTC days, inclusive end); presets in UI |
+| Date range filter | ✅ | `from`/`to` query, `date-range.ts` (local days of `APP_TIMEZONE`, else the browser's zone, inclusive end); presets in UI |
 | Role-based scope (admin all, rep own) | ✅ | `ownerId` forced for reps; per-rep table for admin |
 | Computed in the database | ✅ | `count` / `groupBy` / `aggregate`; e2e `dashboard.e2e-spec.ts` checks exact numbers |
 
@@ -148,8 +148,8 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 
 | Requirement | Status | Where |
 |---|---|---|
-| Unit tests | ✅ | `npm test`: 18 suites, 203 tests (`api/**/*.spec.ts`) |
-| Integration / e2e tests against a real DB | ✅ | `npm run test:e2e`: 11 suites, 199 tests (`apps/api/test/`) |
+| Unit tests | ✅ | `npm test`: 19 suites, 229 tests (`api/**/*.spec.ts`) |
+| Integration / e2e tests against a real DB | ✅ | `npm run test:e2e`: 12 suites, 210 tests (`apps/api/test/`) |
 | Auth, validation, ownership, business rules covered | ✅ | see README "Testing" |
 | AI tested with a mock provider, including failures | ✅ | timeout, provider error, invalid output, no PII |
 | Automation idempotency tested (incl. concurrency) | ✅ | `ai-automation.e2e-spec.ts`, `automation-rules.e2e-spec.ts`, `automation.service.spec.ts` |

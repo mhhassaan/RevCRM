@@ -1,3 +1,4 @@
+import { dateOnly } from "./format";
 import type { BoardColumn, DealStage } from "./types";
 
 export const isClosedStage = (s: DealStage) => s === "WON" || s === "LOST";
@@ -26,7 +27,7 @@ export function moveCard(columns: BoardColumn[], dealId: string, to: DealStage):
 export function isCloseOverdue(stage: DealStage, expectedCloseDate: string | null, now = new Date()): boolean {
   if (!expectedCloseDate || isClosedStage(stage)) return false;
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  return new Date(expectedCloseDate).getTime() < startOfToday;
+  return new Date(dateOnly(expectedCloseDate)).getTime() < startOfToday;
 }
 
 export const initials = (name: string) =>

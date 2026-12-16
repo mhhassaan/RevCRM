@@ -1,4 +1,5 @@
 import { LeadStatus, Priority, LeadSource, ActivityType, DealStage, Prisma } from '@prisma/client';
+import { zonedDate } from '../common/utils/timezone';
 
 /** The lead plus the related rows AiService loads for it. */
 export interface LeadForAi {
@@ -15,7 +16,9 @@ export interface LeadForAi {
   tasks: { title: string; dueDate: Date }[];
 }
 
-const day = (d: Date) => d.toISOString().slice(0, 10);
+/** Timestamps: local day in the workspace time zone. Date-only values (expected close) stay UTC days. */
+const day = (d: Date) => zonedDate(d);
+const dateOnly = (d: Date) => d.toISOString().slice(0, 10);
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}...` : s);
 
 /**
@@ -46,7 +49,7 @@ export function buildLeadContext(lead: LeadForAi): string {
   lines.push('Deals:');
   if (!lead.deals.length) lines.push('- none');
   for (const d of lead.deals) {
-    lines.push(`- ${d.title}, stage ${d.stage}, value ${Number(d.value)}, expected close ${d.expectedCloseDate ? day(d.expectedCloseDate) : 'unknown'}`);
+    lines.push(`- ${d.title}, stage ${d.stage}, value ${Number(d.value)}, expected close ${d.expectedCloseDate ? dateOnly(d.expectedCloseDate) : 'unknown'}`);
   }
 
   lines.push('Open tasks:');

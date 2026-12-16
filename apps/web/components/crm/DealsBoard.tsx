@@ -8,7 +8,7 @@ import { Alert, Button, ConfirmDialog, Dot, EmptyState, Icon, Kbd, Loading, Menu
 import { api } from "@/lib/api";
 import { initials, isClosedStage, isCloseOverdue, moveCard } from "@/lib/board";
 import { errText } from "@/lib/errors";
-import { formatDay, formatMoney, plural, STAGE_COLOR, STAGE_LABEL } from "@/lib/format";
+import { dateOnly, formatDay, formatMoney, plural, STAGE_COLOR, STAGE_LABEL } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { BoardCard, BoardColumn, DealBoard, DealStage } from "@/lib/types";
 import { faEllipsis, faRotateRight } from "@fortawesome/free-solid-svg-icons";
@@ -364,7 +364,7 @@ function CardBody({ card, overlay, saving, menu }: { card: BoardCard; overlay?: 
       <div className="mt-[7px] flex items-center gap-2">
         <span className="font-semibold text-slate-900">{formatMoney(card.value)}</span>
         <span className={`min-w-0 flex-1 truncate text-[11.5px] ${overdue ? "text-warn" : "text-slate-500"}`}>
-          {closed && card.closedAt ? shortDate(card.closedAt) : card.expectedCloseDate ? cardDay(card.expectedCloseDate) : ""}
+          {closed && card.closedAt ? shortDate(card.closedAt) : card.expectedCloseDate ? cardDay(dateOnly(card.expectedCloseDate)) : ""}
         </span>
         <span title={card.owner.name} aria-label={`Owner ${card.owner.name}`} className="grid size-5 shrink-0 place-items-center rounded-full bg-slate-200 text-[9px] font-semibold text-slate-700">
           {initials(card.owner.name)}

@@ -47,7 +47,7 @@ export class AuthController {
   @Get('me')
   @ApiOkResponse()
   @ApiCookieAuth('access_token') @ApiBearerAuth()
-  @ApiOperation({ summary: 'Current signed-in user' })
+  @ApiOperation({ summary: 'Current signed-in user, plus `timeZone` (the zone used for day-based logic: APP_TIMEZONE, else the X-Time-Zone header, else UTC) and `timeZoneSource`' })
   me(@CurrentUser() user: AuthUser) {
     return this.auth.me(user.id);
   }
