@@ -5,6 +5,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import { json, NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
+import { assertValidJwtSecret } from './common/utils/jwt-secret';
 import { assertValidAppTimeZone, timeZoneMiddleware } from './common/utils/timezone';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { NoNulPipe } from './common/pipes/no-nul.pipe';
@@ -13,6 +14,7 @@ import { NoNulPipe } from './common/pipes/no-nul.pipe';
 export function configureApp(app: INestApplication) {
   const config = app.get(ConfigService);
   assertValidAppTimeZone(); // fail fast on a bad APP_TIMEZONE
+  assertValidJwtSecret(config.get('JWT_SECRET')); // ... and on a missing, placeholder or short JWT_SECRET
   app.setGlobalPrefix('api');
   // Security headers (CSP, nosniff, frameguard, HSTS, referrer policy, ...). helmet's default CSP
   // is compatible with Swagger UI at /api/docs (it only needs same-origin scripts/styles + data: images).

@@ -71,6 +71,8 @@ cp apps/api/.env.test.example apps/api/.env.test
 cp apps/web/.env.example apps/web/.env.local
 ```
 
+Then set `JWT_SECRET` in `apps/api/.env` to a fresh value, made with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. The API will not start with the placeholder or a secret shorter than 24 characters.
+
 **3. Create the databases** (`crm_test` and `crm_browser` are only needed for the tests)
 
 ```bash
@@ -107,7 +109,7 @@ Open http://localhost:3000. The API is at http://localhost:4000/api and Swagger 
 | Variable | Default | Purpose |
 |---|---|---|
 | `DATABASE_URL` | required | PostgreSQL connection string |
-| `JWT_SECRET` | required | Long random string used to sign logins |
+| `JWT_SECRET` | required | Random string used to sign logins, at least 24 characters. The API refuses to start with the `.env.example` placeholder. |
 | `JWT_EXPIRES_IN` | `8h` | Session length |
 | `PORT` | `4000` | API port |
 | `WEB_ORIGIN` | `http://localhost:3000` | Origin allowed by CORS |
@@ -227,5 +229,6 @@ RevCRM/
 | e2e refuses to run | `apps/api/.env.test` must exist, and its `DATABASE_URL` must contain `crm_test`. |
 | Login works in Swagger but not in the browser | Use http://localhost:3000, not the API port. |
 | "AI assistant is not configured" | Set `DEEPSEEK_API_KEY` and restart the API. |
+| `JWT_SECRET is still the placeholder` (or `too short`, `not set`) at startup | Put a real secret in `apps/api/.env`: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. |
 | `Invalid APP_TIMEZONE` at startup | Use an IANA name such as `Asia/Karachi`, not `PKT`. |
 | Prisma `prepared statement` errors on Neon | Add `&pgbouncer=true`, or use the direct host. |

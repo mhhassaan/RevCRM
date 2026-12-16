@@ -4,6 +4,7 @@ import { PassportStrategy } from '@nestjs/passport';
 import { Request } from 'express';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PrismaService } from '../prisma/prisma.service';
+import { assertValidJwtSecret } from '../common/utils/jwt-secret';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 
 export const AUTH_COOKIE = 'access_token';
@@ -16,7 +17,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       // Browser sends the cookie; Swagger/tests may send a Bearer header instead
       jwtFromRequest: ExtractJwt.fromExtractors([fromCookie, ExtractJwt.fromAuthHeaderAsBearerToken()]),
       ignoreExpiration: false,
-      secretOrKey: config.getOrThrow<string>('JWT_SECRET'),
+      secretOrKey: assertValidJwtSecret(config.get<string>('JWT_SECRET')),
     });
   }
 
