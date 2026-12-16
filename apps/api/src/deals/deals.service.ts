@@ -203,9 +203,9 @@ export class DealsService {
     assertNotArchived(lead, 'lead');
     const companyId = dto.companyId === undefined ? lead.companyId : dto.companyId;
     const contactId = dto.contactId === undefined ? lead.contactId : dto.contactId;
-    // Admin default owner: the lead's owner (or the admin if the lead is unowned)
+    // Admin default owner: the lead's owner while that user is active, otherwise the admin
     const [ownerId] = await Promise.all([
-      resolveAssignedUser(this.prisma, dto.ownerId, user, lead.ownerId, 'deal'),
+      resolveAssignedUser(this.prisma, dto.ownerId, user, lead.ownerId, 'deal', { fallbackIsDefault: true }),
       // The lead's own links are not re-checked (the lead may point at a company archived since)
       assertLinksUsable(this.prisma, { companyId, contactId }, { companyId: lead.companyId, contactId: lead.contactId }),
     ]);

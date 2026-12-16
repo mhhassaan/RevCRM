@@ -479,7 +479,7 @@ export class LeadsService {
   /**
    * Decide who owns the lead after a create/update.
    *  - Rep: always themselves. Sending someone else's id is a 403.
-   *  - Admin: the given user (must exist and be ACTIVE), or `current` if not provided.
+   *  - Admin: the given user (must exist and be ACTIVE, unless it is the current owner again), or `current` if not provided.
    * `undefined` in the dto means "not sent", `null` means "unassign" (admin only).
    */
   async resolveOwner(
@@ -496,6 +496,7 @@ export class LeadsService {
     }
     if (requested === undefined) return current;
     if (requested === null) return null;
+    if (requested === current) return current; // unchanged, so a since-deactivated owner does not block saving the lead
     const owner = await this.prisma.user.findUnique({ where: { id: requested } });
     if (!owner) throw new BadRequestException('Owner not found');
     if (!owner.isActive) throw new BadRequestException('Cannot assign a lead to an inactive user');

@@ -122,4 +122,55 @@ describe('Ownership rules (e2e)', () => {
       expect(asAdmin.tasks[0].canUpdate).toBe(true);
     });
   });
+  describe('inactive users get no new work, and existing work can still be saved', () => {
+    let gone: Who;
+    beforeEach(async () => {
+      gone = await t.makeUser('gone@test.local', Role.SALES_REP);
+    });
+    const deactivate = () => t.prisma.user.update({ where: { id: gone.id }, data: { isActive: false } });
+
+    it('a qualified lead owned by an inactive user gets its follow-up task assigned to the admin', async () => {
+      const lead = await newLead(admin, { ownerId: gone.id });
+      await deactivate();
+      await t.prisma.task.deleteMany({ where: { leadId: lead.id } });
+      await t.patch(`/api/leads/${lead.id}`, admin, { status: 'QUALIFIED' }).expect(200);
+      const task = await t.prisma.task.findFirstOrThrow({ where: { leadId: lead.id } });
+      expect(task).toMatchObject({ title: 'Follow up with qualified lead: Jane Doe', assigneeId: admin.id });
+    });
+
+    it('a new deal on a lead owned by an inactive user is owned by the admin, an explicit inactive owner is a 400', async () => {
+      const lead = await newLead(admin, { ownerId: gone.id });
+      await deactivate();
+      expect((await newDeal(admin, lead.id)).ownerId).toBe(admin.id);
+      await t.post('/api/deals', admin, { title: 'D', value: 1, leadId: lead.id, ownerId: gone.id }).expect(400);
+      // and an active owner is still the default
+      const other = await newLead(admin, { ownerId: repA.id, name: 'Other' });
+      expect((await newDeal(admin, other.id)).ownerId).toBe(repA.id);
+    });
+
+    it('the Proposal and Won tasks of a deal with an inactive owner go to whoever moved the deal', async () => {
+      const lead = await newLead(admin, { ownerId: gone.id });
+      const deal = await newDeal(admin, lead.id, { ownerId: gone.id });
+      await deactivate();
+      await t.patch(`/api/deals/${deal.id}/stage`, admin, { stage: 'PROPOSAL' }).expect(200);
+      const task = await t.prisma.task.findFirstOrThrow({ where: { dealId: deal.id } });
+      expect(task.assigneeId).toBe(admin.id);
+    });
+
+    it('re-saving a lead, deal or task with its inactive owner or assignee works; a change to an inactive user still fails', async () => {
+      const lead = await newLead(admin, { ownerId: gone.id });
+      const deal = await newDeal(admin, lead.id, { ownerId: gone.id });
+      const task = (await t.post('/api/tasks', admin, { title: 'T', dueDate: inDays(2), leadId: lead.id, assigneeId: gone.id }).expect(201)).body;
+      await deactivate();
+
+      await t.patch(`/api/leads/${lead.id}`, admin, { ownerId: gone.id, notes: 'saved' }).expect(200);
+      await t.patch(`/api/deals/${deal.id}`, admin, { ownerId: gone.id, title: 'Saved' }).expect(200);
+      await t.patch(`/api/tasks/${task.id}`, admin, { assigneeId: gone.id, title: 'Saved' }).expect(200);
+
+      // moving work TO the inactive user is refused
+      const fresh = await newLead(admin, { ownerId: repA.id, name: 'Fresh' });
+      await t.patch(`/api/leads/${fresh.id}`, admin, { ownerId: gone.id }).expect(400);
+      await t.post('/api/tasks', admin, { title: 'T2', dueDate: inDays(2), leadId: fresh.id, assigneeId: gone.id }).expect(400);
+    });
+  });
 });
