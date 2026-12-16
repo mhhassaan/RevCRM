@@ -51,13 +51,19 @@ describe('NotificationsService', () => {
     expect(tx.notification.create.mock.calls[0][0].data.title).toBe('Big deal moved from Negotiation to Won');
   });
 
-  it('automation: notifies the assignee unless they qualified the lead themselves', async () => {
-    const task = { id: 't1', title: 'Follow up', assigneeId: 'rep', leadId: 'l1' };
-    expect(await service.automationTaskCreated(tx, task, 'rep')).toBe(false);
-    expect(await service.automationTaskCreated(tx, task, 'admin')).toBe(true);
+  it('automation: notifies the assignee unless they triggered the rule themselves', async () => {
+    const task = { id: 't1', title: 'Follow up', assigneeId: 'rep', leadId: 'l1', dealId: null };
+    expect(await service.automationTaskCreated(tx, task, 'rep', 'Why')).toBe(false);
+    expect(await service.automationTaskCreated(tx, task, 'admin', 'Why')).toBe(true);
     expect(tx.notification.create.mock.calls[0][0].data).toMatchObject({
-      type: NotificationType.AUTOMATION_TASK_CREATED, leadId: 'l1', taskId: 't1',
+      type: NotificationType.AUTOMATION_TASK_CREATED, leadId: 'l1', taskId: 't1', body: 'Why',
     });
+  });
+
+  it('automation: a deal task links the notification to the deal', async () => {
+    const task = { id: 't2', title: 'Kick-off: Big deal', assigneeId: 'rep', leadId: null, dealId: 'd1' };
+    await service.automationTaskCreated(tx, task, 'admin', 'Why');
+    expect(tx.notification.create.mock.calls[0][0].data).toMatchObject({ dealId: 'd1', taskId: 't2', leadId: undefined });
   });
 
   it('markRead: another user\'s notification is a 404 and nothing is updated', async () => {

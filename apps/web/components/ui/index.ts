@@ -13,6 +13,7 @@ export { EmptyState, Loading } from "./EmptyState";
 export { ConfirmDialog } from "./ConfirmDialog";
 export { Kbd } from "./Kbd";
 export { Segmented } from "./Segmented";
+export { Switch } from "./Switch";
 export { Popover } from "./Popover";
 export { Menu, type MenuItem } from "./Menu";
 export { Tooltip } from "./Tooltip";

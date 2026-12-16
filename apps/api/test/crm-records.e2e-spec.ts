@@ -76,7 +76,10 @@ describe('Leads, Companies, Contacts (e2e)', () => {
 
       const detail = await get(`/api/leads/${id}`, repA).expect(200);
       expect(detail.body.owner).toEqual({ id: repA.id, name: 'repa' });
-      expect(detail.body).toMatchObject({ deals: [], activities: [], tasks: [] });
+      expect(detail.body).toMatchObject({ deals: [], activities: [] });
+      // a new lead gets exactly one automatic First contact task, and nothing else
+      expect(detail.body.tasks).toHaveLength(1);
+      expect(detail.body.tasks[0]).toMatchObject({ title: 'First contact: Jane Doe', source: 'AUTOMATION', assigneeId: repA.id });
 
       const updated = await patch(`/api/leads/${id}`, repA, { status: 'CONTACTED', notes: 'Called her' }).expect(200);
       expect(updated.body).toMatchObject({ status: 'CONTACTED', notes: 'Called her' });

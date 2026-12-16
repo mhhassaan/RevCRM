@@ -23,7 +23,7 @@ interface Props {
 }
 
 /** The "Created when ..." hint for rule-made tasks. */
-export const AUTOMATION_HINT = "Created when the lead became Qualified";
+export const AUTOMATION_HINT = "Created automatically by an automation rule";
 
 /** Tasks of one lead / deal / contact: tick to complete, untick to reopen, "Add task" dialog. */
 export function TasksCard({ tasks, link, onChanged, bare, addOpen, onAddOpenChange }: Props) {

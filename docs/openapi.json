@@ -1228,6 +1228,121 @@
         ]
       }
     },
+    "/api/automation/rules": {
+      "get": {
+        "operationId": "AutomationController_list",
+        "summary": "The built-in automation rules with their settings and how often each ran (any signed-in user)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Not signed in, token invalid/expired, or user deactivated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "automation"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "access_token": []
+          }
+        ]
+      }
+    },
+    "/api/automation/rules/{key}": {
+      "patch": {
+        "operationId": "AutomationController_update",
+        "summary": "Switch a rule on/off and/or change its due days (admin). Applies to new events only.",
+        "parameters": [
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAutomationRuleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "400": {
+            "description": "Validation failed (unknown/invalid fields, bad id, bad query)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, token invalid/expired, or user deactivated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (wrong role, or not the creator of a shared record)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (also returned for records owned by someone else)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "automation"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "access_token": []
+          }
+        ]
+      }
+    },
     "/api/notifications": {
       "get": {
         "operationId": "NotificationsController_list",
@@ -4674,6 +4789,21 @@
             "type": "object",
             "description": "Owner user id. Admin only: a rep may omit it (forced to self) or send their own id.",
             "nullable": true
+          }
+        }
+      },
+      "UpdateAutomationRuleDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Switch the rule on or off. Off: it creates nothing and is not used up."
+          },
+          "dueInDays": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 30,
+            "description": "Days from the event until the task is due"
           }
         }
       },

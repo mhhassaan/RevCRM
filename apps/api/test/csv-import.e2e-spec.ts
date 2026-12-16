@@ -148,7 +148,7 @@ describe('CSV import (e2e)', () => {
     expect(res.body.errors[0].message).toMatch(/not valid CSV/);
   });
 
-  it('leads: commit writes every row (company linked or free text), exact once automation for Qualified', async () => {
+  it('leads: commit writes every row (company linked or free text), automation tasks exactly once', async () => {
     const acme = await prisma.company.create({ data: { name: 'Acme', createdById: admin.id } });
     const res = await post('leads', repA, LEADS_CSV, false).expect(200);
     expect(res.body).toMatchObject({ total: 3, valid: 3, imported: 3 });
@@ -160,12 +160,14 @@ describe('CSV import (e2e)', () => {
     expect(jane.notes).toBe('Said "hi",\nthen left');
     expect(leads.find((l) => l.name === 'Bob Roe')).toMatchObject({ companyName: 'Unknown Inc', companyId: null, status: 'NEW', priority: 'LOW', source: 'WEBSITE' });
     expect(leads.find((l) => l.name === 'Cy Poe')).toMatchObject({ source: 'OTHER', status: 'NEW', priority: 'MEDIUM' });
-    // automation: one task, for the Qualified lead only, assigned to the owner
-    const tasks = await prisma.task.findMany();
-    expect(tasks).toHaveLength(1);
-    expect(tasks[0]).toMatchObject({ assigneeId: repA.id });
-    expect(tasks[0].title).toContain('Jane Doe');
-    expect(await prisma.automationRun.count()).toBe(1);
+    // automation: every imported lead gets one First contact task, and only the Qualified lead a follow-up; all for the owner
+    const tasks = await prisma.task.findMany({ orderBy: { title: 'asc' } });
+    expect(tasks.map((t) => t.title)).toEqual([
+      'First contact: Bob Roe', 'First contact: Cy Poe', 'First contact: Jane Doe', 'Follow up with qualified lead: Jane Doe',
+    ]);
+    expect(tasks.every((t) => t.assigneeId === repA.id && t.source === 'AUTOMATION')).toBe(true);
+    expect(await prisma.automationRun.count({ where: { rule: 'LEAD_QUALIFIED_FOLLOW_UP' } })).toBe(1);
+    expect(await prisma.automationRun.count({ where: { rule: 'LEAD_CREATED_FIRST_CONTACT' } })).toBe(3);
   });
 
   it('leads: commit with any error writes nothing and returns the report in a 400', async () => {

@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import type { Paginated, Task, User } from "@/lib/types";
 import {
   faAddressBook, faBuilding, faBullseye, faChevronLeft, faChevronRight, faGaugeHigh, faHandshake, faListCheck,
-  faMagnifyingGlass, faRightFromBracket, faUserGear, type IconDefinition,
+  faMagnifyingGlass, faGears, faRightFromBracket, faUserGear, type IconDefinition,
 } from "@fortawesome/free-solid-svg-icons";
 import { Icon, Kbd, Menu, Tooltip } from "@/components/ui";
 import { initials } from "@/lib/format";
@@ -35,6 +35,7 @@ export const NAV: { href: string; label: string; icon: IconDefinition; adminOnly
   { href: "/contacts", label: "Contacts", icon: faAddressBook },
   { href: "/companies", label: "Companies", icon: faBuilding },
   { href: "/users", label: "Users", icon: faUserGear, adminOnly: true },
+  { href: "/automations", label: "Automations", icon: faGears, adminOnly: true },
 ];
 
 const ROLE_LABEL = { ADMIN: "Admin", SALES_REP: "Sales rep" } as const;

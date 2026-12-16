@@ -99,10 +99,11 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 | Requirement | Status | Where |
 |---|---|---|
 | One automation: lead Qualified -> follow-up task | ✅ | `api/automation/automation.service.ts`, called from `leads.service.ts` |
-| Same transaction as the status change | ✅ | `$transaction` in `leads.service.ts` create/update |
+| Same transaction as the status change | ✅ | `$transaction` in `leads.service.ts` create/update (and `deals.service.ts` for the deal rules) |
 | Idempotent (no duplicates, also under concurrency) | ✅ | `AutomationRun` UNIQUE (rule, entityId) + `createMany({ skipDuplicates })`; unit + e2e tests incl. two concurrent PATCHes |
 | Visible in UI | ✅ | task with source AUTOMATION and "Automation" badge (`web/app/(app)/tasks/page.tsx`, `TasksCard`) |
 | Semantics documented | ✅ | once per lead (README "Design decisions", `docs/PLAN.md`) |
+| Beyond the brief: four rules, admin can switch them off and set due days | ✅ | see "Optional improvements"; page `/automations` (admin) |
 
 ## 11. Technical expectations
 
@@ -147,11 +148,11 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 
 | Requirement | Status | Where |
 |---|---|---|
-| Unit tests | ✅ | `npm test`: 17 suites, 189 tests (`api/**/*.spec.ts`) |
-| Integration / e2e tests against a real DB | ✅ | `npm run test:e2e`: 10 suites, 161 tests (`apps/api/test/`) |
+| Unit tests | ✅ | `npm test`: 18 suites, 203 tests (`api/**/*.spec.ts`) |
+| Integration / e2e tests against a real DB | ✅ | `npm run test:e2e`: 11 suites, 199 tests (`apps/api/test/`) |
 | Auth, validation, ownership, business rules covered | ✅ | see README "Testing" |
 | AI tested with a mock provider, including failures | ✅ | timeout, provider error, invalid output, no PII |
-| Automation idempotency tested (incl. concurrency) | ✅ | `ai-automation.e2e-spec.ts`, `automation.service.spec.ts` |
+| Automation idempotency tested (incl. concurrency) | ✅ | `ai-automation.e2e-spec.ts`, `automation-rules.e2e-spec.ts`, `automation.service.spec.ts` |
 | Safe test DB | ✅ | `crm_test` guard in `test/global-setup.ts` |
 | Instructions to run tests | ✅ | README "Testing" |
 | Frontend automated tests | ⚠️ | none; the web app is verified manually (demo script) and type-checked/linted/built |
@@ -178,4 +179,5 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 | In-app notifications | ✅ `NotificationsService` (written in the causing transaction), `/notifications` endpoints, `NotificationBell.tsx`; e2e `notifications.e2e-spec.ts`; no retention policy |
 | CSV import | ✅ `POST /leads|contacts|companies/import` (`{ csv, dryRun }`), `api/src/common/utils/csv-parse.ts` + `csv-import.ts`, row-level report, all-or-nothing commit; web `components/crm/ImportCsvButton.tsx` |
 | Lead scoring | ✅ computed on read, explained by factors (`lead-score.ts`, unit + `lead-score.e2e-spec.ts`); plus computed next follow-up and a follow-up filter |
+| More automation rules | ✅ four built-in rules (first contact, Qualified follow-up, Proposal follow-up, Won kick-off + lead Converted), admin on/off and due days (`AutomationRule`, `GET/PATCH /automation/rules`, `web/app/(app)/automations/page.tsx`); unit `automation.service.spec.ts`, e2e `automation-rules.e2e-spec.ts` |
 | Sales trend charts | ✅ `GET /dashboard/trends` (`api/dashboard/trends.ts`), `web/components/charts/BarChart.tsx`; unit `trends.spec.ts`, e2e `dashboard.e2e-spec.ts` |
