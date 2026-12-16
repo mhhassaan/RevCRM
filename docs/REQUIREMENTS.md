@@ -155,7 +155,7 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 | Automation idempotency tested (incl. concurrency) | ✅ | `ai-automation.e2e-spec.ts`, `automation-rules.e2e-spec.ts`, `automation.service.spec.ts` |
 | Safe test DB | ✅ | `crm_test` guard in `test/global-setup.ts` |
 | Instructions to run tests | ✅ | README "Testing" |
-| Frontend automated tests | ⚠️ | none; the web app is verified manually (demo script) and type-checked/linted/built |
+| Frontend automated tests | ✅ | `npm run test:browser`: 7 Playwright tests for the main journey (`apps/web/e2e/`: `auth`, `lead-to-won`, `ownership`, `ai-summary`) on the `crm_browser` database with a fake AI server; the rest of the UI is checked manually (demo script), type-checked, linted and built |
 
 ## Submission
 

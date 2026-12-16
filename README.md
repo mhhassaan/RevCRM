@@ -34,7 +34,7 @@ Built as an internship project: NestJS + Prisma + PostgreSQL API, Next.js web ap
   - *Won kick-off:* a deal moves to Won (or is created Won) -> task "Kick-off: {deal}", due in 1 day, and the deal's lead is set to Converted with a note on the lead (skipped if it is already Converted or archived).
 - **Automations page (admin):** `/automations` lists the four rules with a plain sentence, an on/off switch, a "Due in N days" field (1-30) and how often each has run. Changes apply to new events only: turning a rule on does **not** create tasks for leads or deals that changed earlier. API: `GET /api/automation/rules` (any signed-in user), `PATCH /api/automation/rules/:key` (admin, `{ enabled?, dueInDays? }`).
 - **In-app notifications:** a bell in the top bar with an unread count (polled every 60 s and on window focus) and a popover with the latest 10. Notified: the new owner of a lead assigned by someone else, the assignee of a task created/reassigned by someone else, a deal owner when someone else moves the deal's stage (from/to in the title), and the assignee of a task an automation rule created. You are never notified about your own actions. Click a row to mark it read and open the lead, deal or task list; "Mark all read" clears the rest. API: `GET /notifications`, `GET /notifications/unread-count`, `PATCH /notifications/:id/read`, `POST /notifications/read-all` (own notifications only; someone else's id is a 404).
-- **Quality:** Swagger docs, 203 unit + 199 end-to-end tests, consistent error format, seed data.
+- **Quality:** Swagger docs, 203 unit + 199 end-to-end + 7 browser tests, consistent error format, seed data.
 
 ## Tech stack
 
@@ -46,7 +46,7 @@ Built as an internship project: NestJS + Prisma + PostgreSQL API, Next.js web ap
 | Icons | [Font Awesome Free](https://fontawesome.com) 7 (npm packages, individual icon imports, `@fortawesome/react-fontawesome`); setup recorded in [`.font-awesome.md`](.font-awesome.md) |
 | AI | DeepSeek Chat Completions API (OpenAI-compatible) via `fetch`, behind an `AiProvider` interface |
 | API docs | `@nestjs/swagger` (Swagger UI + OpenAPI JSON) |
-| Tests | Jest, Supertest, ts-jest |
+| Tests | Jest, Supertest, ts-jest, Playwright |
 | Tooling | npm workspaces monorepo, tsx (seed / scripts) |
 
 ## Project structure
@@ -154,6 +154,7 @@ Local PostgreSQL (adjust user/password to your setup):
 ```bash
 createdb -U postgres crm
 createdb -U postgres crm_test      # for the e2e tests
+createdb -U postgres crm_browser   # for the browser tests
 ```
 
 or `psql -U postgres -c "CREATE DATABASE crm;"`. With Neon, the database already exists (create a second one or a branch for tests).
@@ -224,6 +225,7 @@ The seed contains 6 companies, 12 contacts, 30 leads in all statuses, 14 deals a
 ```bash
 npm test              # unit tests: 18 suites, 203 tests, no database needed
 npm run test:e2e      # end-to-end tests: 11 suites, 199 tests, need PostgreSQL (crm_test)
+npm run test:browser  # Playwright browser tests: 4 spec files, 7 tests, need PostgreSQL (crm_browser)
 ```
 
 **Safety guard:** the e2e global setup resets the database named in `apps/api/.env.test` (`prisma migrate reset`). It refuses to run unless that `DATABASE_URL` contains `crm_test`, so it can never wipe your dev database. Test workers also load `.env.test` instead of `.env`.
@@ -254,7 +256,19 @@ npm run test:e2e      # end-to-end tests: 11 suites, 199 tests, need PostgreSQL 
 - Board and export (`kanban-export.e2e-spec.ts`): 6 columns in pipeline order, counts/totals, rep scope, Won/Lost only last 90 days, archived excluded, card caps, a PATCH stage move shows on the board; CSV content type, filename, BOM, header row, row count equals the filtered list, rep export excludes others' leads, filters, formula-injection prefix, overdue tasks view, 401.
 - Security (`security.e2e-spec.ts`): helmet headers present and `X-Powered-By` absent, Swagger UI still served; login blocked after 5 attempts with the standard 429 body and `Retry-After` (even the correct password is refused while blocked), clients counted separately by IP, AI endpoints blocked after their limit without calling the provider, general limit on other routes. This suite lowers the limits for its own app and restores them afterwards.
 
-No test calls the real DeepSeek API. The web app has no automated tests; it is verified manually (see [docs/DEMO.md](docs/DEMO.md)) and by type-check, lint and production build.
+**Browser tests** (Playwright 1.63, `apps/web/e2e/`): a small suite for the main journey, driving a real Chromium through the built web app, the built API and a fake OpenAI-compatible AI server (port 4555), so the whole path browser -> API -> database -> provider is exercised.
+
+- `auth.spec.ts`: logged-out visit to `/dashboard` redirects to `/login`, a wrong password shows "Invalid email or password", login lands on the dashboard, logout returns to `/login` and the session is gone.
+- `lead-to-won.spec.ts` (serial, as the rep Sara): create a lead (listed, score card, First contact task), set Qualified (follow-up task) and log a call, create a deal, move it to Proposal (follow-up task) and Won through the stage menu with the confirmation dialog (kick-off task), and the lead is now Converted.
+- `ownership.spec.ts`: Sara opening Omar's lead by URL gets "This lead does not exist or you do not have access to it", has no Users or Automations in the sidebar, and `/users` shows the admin-only message.
+- `ai-summary.spec.ts`: Generate summary shows the fake provider's text and follow-ups.
+- `auth.setup.ts` logs in once through the form and stores the session for the rep journeys.
+
+How to run: `npm run test:browser`. It **rebuilds** the API and the web app first (`scripts/test-browser.mjs`), because the Next rewrite of `/api/*` is baked in at build time and the web app must be built with `API_URL=http://localhost:4100`. That overwrites `apps/web/.next`, so run `npm run build` again before a normal `npm run start`. Playwright then starts the fake AI server (4555), the API (4100) and the web app (3100), resets and seeds the database and runs the tests. Needs PostgreSQL and a Chromium (`npx playwright install chromium`, or set `PW_CHROMIUM_PATH` to an existing binary).
+
+The suite uses its own database, **`crm_browser`** (`createdb -U postgres crm_browser`). The default URL is `postgresql://postgres:postgres@localhost:5432/crm_browser?schema=public`; set `BROWSER_DATABASE_URL` to use another one. `apps/web/e2e/support/start-api.mjs` refuses to run unless the URL contains `crm_browser`, then runs `prisma migrate reset --force` (which seeds), so every run starts from the known seed data and never touches `crm` or `crm_test`. Records the tests create have a timestamp in their names. Failures keep a trace and a screenshot in `apps/web/test-results/`.
+
+No test calls the real DeepSeek API. The rest of the web UI is verified manually (see [docs/DEMO.md](docs/DEMO.md)) and by type-check, lint and production build.
 
 ## API documentation
 
