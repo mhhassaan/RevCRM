@@ -127,6 +127,8 @@ export class TasksService {
       dto.contactId ? this.prisma.contact.findUnique({ where: { id: dto.contactId } }) : true,
     ]);
     if (!contact) throw new BadRequestException('Contact not found');
+    // A task linked to both a lead and a deal must point at a deal of that lead
+    if (lead && deal && deal.leadId !== lead.id) throw new BadRequestException('The deal does not belong to that lead.');
     // Archived records are read-only: no new work on them until they are restored
     assertNotArchived(lead, 'lead');
     assertNotArchived(deal, 'deal');

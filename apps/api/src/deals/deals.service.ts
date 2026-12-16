@@ -207,7 +207,7 @@ export class DealsService {
     const [ownerId] = await Promise.all([
       resolveAssignedUser(this.prisma, dto.ownerId, user, lead.ownerId, 'deal', { fallbackIsDefault: true }),
       // The lead's own links are not re-checked (the lead may point at a company archived since)
-      assertLinksUsable(this.prisma, { companyId, contactId }, { companyId: lead.companyId, contactId: lead.contactId }),
+      assertLinksUsable(this.prisma, dto, { companyId: lead.companyId, contactId: lead.contactId }),
     ]);
 
     const stage = dto.stage ?? 'NEW_OPPORTUNITY';

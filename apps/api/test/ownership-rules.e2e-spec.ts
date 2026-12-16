@@ -173,4 +173,68 @@ describe('Ownership rules (e2e)', () => {
       await t.post('/api/tasks', admin, { title: 'T2', dueDate: inDays(2), leadId: fresh.id, assigneeId: gone.id }).expect(400);
     });
   });
+  describe('linked records must agree', () => {
+    const MISMATCH = 'The contact does not work at that company.';
+    let acme: { id: string };
+    let globex: { id: string };
+    let acmeContact: { id: string };
+    let freeContact: { id: string };
+
+    beforeEach(async () => {
+      acme = await t.prisma.company.create({ data: { name: 'Acme', createdById: admin.id } });
+      globex = await t.prisma.company.create({ data: { name: 'Globex', createdById: admin.id } });
+      acmeContact = await t.prisma.contact.create({ data: { firstName: 'Al', lastName: 'Acme', companyId: acme.id, createdById: admin.id } });
+      freeContact = await t.prisma.contact.create({ data: { firstName: 'Fay', lastName: 'Free', createdById: admin.id } });
+    });
+
+    it('lead: a contact from another company is a 400; the same company, no company or no contact are fine', async () => {
+      const res = await t.post('/api/leads', repA, { name: 'X', companyId: globex.id, contactId: acmeContact.id });
+      expect([res.status, res.body.message]).toEqual([400, MISMATCH]);
+      await t.post('/api/leads', repA, { name: 'X', companyId: acme.id, contactId: acmeContact.id }).expect(201);
+      await t.post('/api/leads', repA, { name: 'X', companyId: globex.id, contactId: freeContact.id }).expect(201); // contact has no company
+      await t.post('/api/leads', repA, { name: 'X', contactId: acmeContact.id }).expect(201);
+      await t.post('/api/leads', repA, { name: 'X', companyId: globex.id }).expect(201);
+    });
+
+    it('lead update: the check uses the values already on the lead too', async () => {
+      const lead = await newLead(repA, { companyId: acme.id, contactId: acmeContact.id });
+      // only the company changes: the contact the lead already has no longer fits
+      expect((await t.patch(`/api/leads/${lead.id}`, repA, { companyId: globex.id })).body.message).toBe(MISMATCH);
+      // only the contact changes
+      const other = await newLead(repA, { companyId: globex.id, name: 'Other' });
+      expect((await t.patch(`/api/leads/${other.id}`, repA, { contactId: acmeContact.id })).body.message).toBe(MISMATCH);
+      // changing both to a fitting pair works; so does clearing the contact first
+      await t.patch(`/api/leads/${lead.id}`, repA, { companyId: globex.id, contactId: null }).expect(200);
+      // saving other fields never trips the check
+      await t.patch(`/api/leads/${lead.id}`, repA, { notes: 'fine' }).expect(200);
+    });
+
+    it('deal: create and update reject a contact from another company', async () => {
+      const lead = await newLead(repA);
+      const bad = await t.post('/api/deals', repA, { title: 'D', value: 1, leadId: lead.id, companyId: globex.id, contactId: acmeContact.id });
+      expect([bad.status, bad.body.message]).toEqual([400, MISMATCH]);
+      const deal = await newDeal(repA, lead.id, { companyId: acme.id, contactId: acmeContact.id });
+      expect((await t.patch(`/api/deals/${deal.id}`, repA, { companyId: globex.id })).body.message).toBe(MISMATCH);
+      await t.patch(`/api/deals/${deal.id}`, repA, { companyId: globex.id, contactId: null }).expect(200);
+      await t.patch(`/api/deals/${deal.id}`, repA, { title: 'Renamed' }).expect(200);
+    });
+
+    it('deal: a company or contact taken from the lead is merged in before the check', async () => {
+      const lead = await newLead(repA, { companyId: acme.id });
+      expect((await t.post('/api/deals', repA, { title: 'D', value: 1, leadId: lead.id, contactId: (await t.prisma.contact.create({ data: { firstName: 'G', lastName: 'G', companyId: globex.id, createdById: admin.id } })).id })).body.message).toBe(MISMATCH);
+      const fine = await newDeal(repA, lead.id, { contactId: acmeContact.id });
+      expect(fine.companyId).toBe(acme.id);
+    });
+
+    it('task: a deal that belongs to another lead is a 400', async () => {
+      const leadOne = await newLead(repA, { name: 'One' });
+      const leadTwo = await newLead(repA, { name: 'Two' });
+      const dealOfTwo = await newDeal(repA, leadTwo.id);
+      const res = await t.post('/api/tasks', repA, { title: 'T', dueDate: inDays(2), leadId: leadOne.id, dealId: dealOfTwo.id });
+      expect([res.status, res.body.message]).toEqual([400, 'The deal does not belong to that lead.']);
+      expect(await t.prisma.task.count({ where: { title: 'T' } })).toBe(0);
+      await t.post('/api/tasks', repA, { title: 'T', dueDate: inDays(2), leadId: leadTwo.id, dealId: dealOfTwo.id }).expect(201);
+      await t.post('/api/tasks', repA, { title: 'T', dueDate: inDays(2), dealId: dealOfTwo.id }).expect(201);
+    });
+  });
 });
