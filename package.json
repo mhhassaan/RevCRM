@@ -14,6 +14,7 @@
     "db:seed": "npm run db:seed -w apps/api",
     "openapi:export": "npm run openapi:export -w apps/api",
     "lint": "npm run lint -w apps/api && npm run lint -w apps/web",
-    "build": "npm run build -w apps/api && npm run build -w apps/web"
+    "build": "npm run build -w apps/api && npm run build -w apps/web",
+    "test:browser": "node scripts/test-browser.mjs"
   }
 }
