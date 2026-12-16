@@ -1,4 +1,5 @@
 import { LeadStatus, Priority, LeadSource, ActivityType, DealStage, Prisma } from '@prisma/client';
+import { ACTIVITY_TYPE_LABEL, PRIORITY_LABEL, SOURCE_LABEL, STAGE_LABEL, STATUS_LABEL } from '../common/utils/labels';
 import { zonedDate } from '../common/utils/timezone';
 
 /** The lead plus the related rows AiService loads for it. */
@@ -35,21 +36,21 @@ export function buildLeadContext(lead: LeadForAi): string {
     ? `${lead.company.name}${lead.company.industry ? ` (industry: ${lead.company.industry})` : ''}`
     : lead.companyName;
   lines.push(`Company: ${company || 'unknown'}`);
-  lines.push(`Status: ${lead.status}`);
-  lines.push(`Priority: ${lead.priority}`);
-  lines.push(`Source: ${lead.source}`);
+  lines.push(`Status: ${STATUS_LABEL[lead.status]}`);
+  lines.push(`Priority: ${PRIORITY_LABEL[lead.priority]}`);
+  lines.push(`Source: ${SOURCE_LABEL[lead.source]}`);
   lines.push(`Owner (sales rep) first name: ${lead.owner?.name.trim().split(/\s+/)[0] || 'unknown'}`);
   lines.push(`Notes: ${lead.notes?.trim() ? cut(lead.notes.trim(), 1500) : 'none'}`);
 
   const activities = [...lead.activities].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 10);
   lines.push('Recent activity (newest first):');
   if (!activities.length) lines.push('- none');
-  for (const a of activities) lines.push(`- [${a.type} ${day(a.createdAt)}] ${cut(a.body.trim(), 300)}`);
+  for (const a of activities) lines.push(`- [${ACTIVITY_TYPE_LABEL[a.type]} ${day(a.createdAt)}] ${cut(a.body.trim(), 300)}`);
 
   lines.push('Deals:');
   if (!lead.deals.length) lines.push('- none');
   for (const d of lead.deals) {
-    lines.push(`- ${d.title}, stage ${d.stage}, value ${Number(d.value)}, expected close ${d.expectedCloseDate ? dateOnly(d.expectedCloseDate) : 'unknown'}`);
+    lines.push(`- ${d.title}, stage ${STAGE_LABEL[d.stage]}, value ${Number(d.value)}, expected close ${d.expectedCloseDate ? dateOnly(d.expectedCloseDate) : 'unknown'}`);
   }
 
   lines.push('Open tasks:');

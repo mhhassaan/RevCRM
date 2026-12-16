@@ -1,4 +1,4 @@
-import { DealStage, LeadSource, LeadStatus, Priority, TaskStatus } from '@prisma/client';
+import { ActivityType, DealStage, LeadSource, LeadStatus, Priority, TaskStatus } from '@prisma/client';
 
 /** Human-readable enum labels (same wording as the web app) used in CSV exports. */
 export const STATUS_LABEL: Record<LeadStatus, string> = {
@@ -14,4 +14,7 @@ export const STAGE_LABEL: Record<DealStage, string> = {
 };
 export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
   PENDING: 'Pending', COMPLETED: 'Completed', CANCELLED: 'Cancelled',
+};
+export const ACTIVITY_TYPE_LABEL: Record<ActivityType, string> = {
+  NOTE: 'Note', CALL: 'Call', EMAIL: 'Email', MEETING: 'Meeting',
 };

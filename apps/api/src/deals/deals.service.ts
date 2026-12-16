@@ -260,7 +260,7 @@ export class DealsService {
         await tx.activity.create({
           data: {
             type: ActivityType.NOTE,
-            body: `Stage changed from ${deal.stage} to ${dto.stage}: ${dto.note}`.slice(0, 5000),
+            body: `Stage changed from ${STAGE_LABEL[deal.stage]} to ${STAGE_LABEL[dto.stage]}: ${dto.note}`.slice(0, 5000),
             dealId: id,
             authorId: user.id,
           },

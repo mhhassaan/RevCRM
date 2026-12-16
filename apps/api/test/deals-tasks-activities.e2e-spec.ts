@@ -155,7 +155,7 @@ describe('Deals, Tasks, Activities (e2e)', () => {
       await patch(`/api/deals/${deal.id}/stage`, repA, { stage: 'IN_DISCUSSION', note: 'Customer replied' }).expect(200);
       const detail = (await get(`/api/deals/${deal.id}`, repA).expect(200)).body;
       expect(detail.activities).toHaveLength(1);
-      expect(detail.activities[0].body).toContain('Customer replied');
+      expect(detail.activities[0].body).toBe('Stage changed from New opportunity to In discussion: Customer replied'); // labels, not enum names
       expect(detail.activities[0].author.id).toBe(repA.id);
     });
 
