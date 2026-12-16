@@ -38,9 +38,9 @@ export function DealsCard({ deals, leadId, canCreate = true, onChanged, bare, ad
           {deals.map((d) => (
             <li key={d.id} className="grid grid-cols-[1fr_auto_auto] items-center gap-3.5 border-b border-slate-100 px-1.5 py-2.5 last:border-b-0">
               {d.canOpen === false ? (
-                <span className="truncate font-medium text-slate-900">
-                  {d.title}
-                  {d.owner && <span className="ml-2 text-xs font-normal text-slate-500">Owned by {d.owner.name}</span>}
+                <span className="min-w-0">
+                  <span className="block truncate font-medium text-slate-900">{d.title}</span>
+                  {d.owner && <span className="block truncate text-xs text-slate-500">Owned by {d.owner.name}</span>}
                 </span>
               ) : (
                 <Link href={`/deals/${d.id}`} className="truncate font-medium text-slate-900 hover:text-indigo-600 hover:underline">{d.title}</Link>
