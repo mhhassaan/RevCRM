@@ -5,11 +5,13 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import { json, NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
+import { assertValidAppTimeZone } from './common/utils/timezone';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 
 /** App-wide setup shared by main.ts and the e2e tests so both behave identically. */
 export function configureApp(app: INestApplication) {
   const config = app.get(ConfigService);
+  assertValidAppTimeZone(); // fail fast on a bad APP_TIMEZONE
   app.setGlobalPrefix('api');
   // Security headers (CSP, nosniff, frameguard, HSTS, referrer policy, ...). helmet's default CSP
   // is compatible with Swagger UI at /api/docs (it only needs same-origin scripts/styles + data: images).

@@ -1,5 +1,6 @@
 import { Response } from 'express';
 import { CsvCell } from './csv';
+import { getAppTimeZone, zonedDate } from './timezone';
 
 /** Hard cap per export. If more rows match, the first 5000 (in the list's sort order) are returned. */
 export const EXPORT_MAX_ROWS = 5000;
@@ -20,8 +21,12 @@ export function capRows<T>(rows: T[]): { rows: T[]; truncated: boolean } {
     : { rows, truncated: false };
 }
 
-/** Date part of an ISO timestamp (UTC): "2026-03-05". */
-export const isoDate = (d: Date | null | undefined): CsvCell => (d ? d.toISOString().slice(0, 10) : '');
+/**
+ * Calendar date of a timestamp in the workspace time zone (APP_TIMEZONE): "2026-03-05".
+ * Pass 'UTC' for date-only values (e.g. a deal's expected close date), which are stored as UTC midnight.
+ */
+export const isoDate = (d: Date | null | undefined, timeZone: string = getAppTimeZone()): CsvCell =>
+  d ? zonedDate(d, timeZone) : '';
 
 /** Money as a plain number with two decimals ("1250.00"): no currency symbol, no thousands separator. */
 export const money = (v: unknown): string => Number(v).toFixed(2);
@@ -29,7 +34,7 @@ export const money = (v: unknown): string => Number(v).toFixed(2);
 /** Sets the download headers and returns the body. Use with `@Res({ passthrough: true })`. */
 export function sendCsv(res: Response, entity: string, result: CsvExport, now = new Date()): string {
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="revcrm-${entity}-${now.toISOString().slice(0, 10)}.csv"`);
+  res.setHeader('Content-Disposition', `attachment; filename="revcrm-${entity}-${zonedDate(now)}.csv"`);
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Export-Truncated', result.truncated ? 'true' : 'false');
   return result.csv;

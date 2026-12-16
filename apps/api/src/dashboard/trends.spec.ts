@@ -1,9 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
 import { resolveDateRange } from './date-range';
+import { zonedDate } from '../common/utils/timezone';
 import { buildBuckets, pickBucket } from './trends';
 
 const NOW = new Date('2025-06-15T13:45:00.000Z'); // a Sunday
-const build = (from: string, to: string) => buildBuckets(resolveDateRange(from, to, NOW));
+const build = (from: string, to: string, tz = 'UTC') => buildBuckets(resolveDateRange(from, to, NOW, tz));
 
 describe('pickBucket', () => {
   it.each([
@@ -72,5 +73,31 @@ describe('buildBuckets', () => {
 
   it('rejects absurdly long ranges', () => {
     expect(() => build('1900-01-01', '2025-06-15')).toThrow(BadRequestException);
+  });
+});
+
+describe('buckets are local days of the workspace time zone', () => {
+  // The SQL groups by the local date of each timestamp; the slots are local dates too, so a row's
+  // bucket key (zonedDate here, date_trunc ... AT TIME ZONE in SQL) must match exactly one slot.
+  it('Karachi: an event at 2026-03-04T21:30Z lands on the 2026-03-05 slot', () => {
+    const { slots } = build('2026-03-03', '2026-03-06', 'Asia/Karachi');
+    const key = zonedDate(new Date('2026-03-04T21:30:00.000Z'), 'Asia/Karachi');
+    expect(key).toBe('2026-03-05');
+    expect(slots.filter((s) => s.key === key)).toHaveLength(1);
+  });
+
+  it('every instant of the range maps to a slot, across the New York DST week', () => {
+    const tz = 'America/New_York';
+    const range = resolveDateRange('2026-03-05', '2026-03-12', NOW, tz);
+    const { slots } = buildBuckets(range);
+    const keys = new Set(slots.map((s) => s.key));
+    expect(slots).toHaveLength(8);
+    // hourly samples from the first to the last instant of the range
+    for (let t = range.start.getTime(); t < range.endExclusive.getTime(); t += 3_600_000) {
+      expect(keys.has(zonedDate(new Date(t), tz))).toBe(true);
+    }
+    // the instants just outside fall on the neighbouring days, not in a slot
+    expect(keys.has(zonedDate(new Date(range.start.getTime() - 1), tz))).toBe(false);
+    expect(keys.has(zonedDate(range.endExclusive, tz))).toBe(false);
   });
 });

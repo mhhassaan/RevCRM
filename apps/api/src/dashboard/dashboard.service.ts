@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { DealStage, LeadStatus, Prisma, Role, TaskStatus } from '@prisma/client';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
+import { addDays, getAppTimeZone, todayIn, zonedDayStartUtc } from '../common/utils/timezone';
 import { DateRange, resolveDateRange } from './date-range';
 import { DashboardQueryDto } from './dto/dashboard-query.dto';
 import { DashboardSummaryDto, RepSummaryDto } from './dto/dashboard-summary.dto';
@@ -22,7 +23,7 @@ import { buildBuckets } from './trends';
  * Why: "how many leads are in each status" and "what is in the pipeline" only make sense as of
  * today, whereas "what did we win" is a question about a period.
  * All numbers are computed by the database (count / groupBy / aggregate); archived leads and deals
- * are always excluded. Dates are UTC days (see date-range.ts).
+ * are always excluded. "Days" are local days of the workspace time zone, APP_TIMEZONE (see date-range.ts).
  */
 
 const OPEN_STAGES = [DealStage.NEW_OPPORTUNITY, DealStage.IN_DISCUSSION, DealStage.PROPOSAL, DealStage.NEGOTIATION];
@@ -62,7 +63,7 @@ export class DashboardService {
   /**
    * Sales trend: the same range, scoping and archived rules as summary(), bucketed by day/week/month.
    * Two raw queries (leads by createdAt; won + lost deals by closedAt), grouped with date_trunc on the
-   * UTC timestamps, then merged into a zero-filled list of buckets. Sum of wonValue == summary().deals.wonValue.
+   * timestamps converted from UTC to the workspace time zone (APP_TIMEZONE), then merged into a zero-filled list of buckets. Sum of wonValue == summary().deals.wonValue.
    */
   async trends(q: DashboardQueryDto, user: AuthUser): Promise<DashboardTrendsDto> {
     const range = resolveDateRange(q.from, q.to);
@@ -73,16 +74,18 @@ export class DashboardService {
       throw new BadRequestException('User not found');
     }
     const owner = ownerId ? Prisma.sql`AND "ownerId" = ${ownerId}::uuid` : Prisma.empty;
+    // The columns are timestamp(3) WITHOUT time zone and hold UTC: tag them as UTC, move to the workspace zone, then truncate
+    const tz = getAppTimeZone();
 
     const [leadRows, dealRows] = await Promise.all([
       this.prisma.$queryRaw<{ bucket: string; n: number }[]>`
-        SELECT to_char(date_trunc(${bucket}, "createdAt"), 'YYYY-MM-DD') AS bucket, COUNT(*)::int AS n
+        SELECT to_char(date_trunc(${bucket}, ("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE ${tz}), 'YYYY-MM-DD') AS bucket, COUNT(*)::int AS n
         FROM "Lead"
         WHERE "archivedAt" IS NULL ${owner}
           AND "createdAt" >= ${range.start} AND "createdAt" < ${range.endExclusive}
         GROUP BY 1`,
       this.prisma.$queryRaw<{ bucket: string; won: number; value: string; lost: number }[]>`
-        SELECT to_char(date_trunc(${bucket}, "closedAt"), 'YYYY-MM-DD') AS bucket,
+        SELECT to_char(date_trunc(${bucket}, ("closedAt" AT TIME ZONE 'UTC') AT TIME ZONE ${tz}), 'YYYY-MM-DD') AS bucket,
                COUNT(*) FILTER (WHERE "stage" = 'WON')::int AS won,
                COALESCE(SUM("value") FILTER (WHERE "stage" = 'WON'), 0)::text AS value,
                COUNT(*) FILTER (WHERE "stage" = 'LOST')::int AS lost
@@ -160,8 +163,9 @@ export class DashboardService {
 
   private async tasksSummary(ownerId: string | undefined, range: DateRange, now: Date) {
     const pending = { ...this.taskWhere(ownerId), status: TaskStatus.PENDING };
-    const startOfToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-    const startOfTomorrow = new Date(startOfToday.getTime() + 86_400_000);
+    const today = todayIn(getAppTimeZone(), now);
+    const startOfToday = zonedDayStartUtc(today);
+    const startOfTomorrow = zonedDayStartUtc(addDays(today, 1));
     const [pendingCount, overdue, dueToday, completedInRange] = await Promise.all([
       this.prisma.task.count({ where: pending }),
       this.prisma.task.count({ where: { ...pending, dueDate: { lt: now } } }),
