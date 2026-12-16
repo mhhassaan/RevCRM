@@ -5,6 +5,7 @@ import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { ListUsersDto } from './dto/list-users.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
 import { UpdateStatusDto } from './dto/update-status.dto';
 import { Roles } from '../common/decorators/roles.decorator';
 import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
@@ -47,6 +48,17 @@ export class UsersController {
   @ApiOperation({ summary: 'Update name/role (admin; not your own role; the last active admin cannot be demoted)' })
   update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateUserDto, @CurrentUser() me: AuthUser) {
     return this.users.update(id, dto, me.id);
+  }
+
+  @Patch(':id/password') @Roles(Role.ADMIN)
+  @ApiOkResponse()
+  @ApiErrors(403, 404)
+  @ApiOperation({
+    summary: 'Reset a user\'s password (admin; not yourself)',
+    description: 'Their current sessions end and they must sign in with the new password. For your own password use POST /auth/change-password.',
+  })
+  resetPassword(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ResetPasswordDto, @CurrentUser() me: AuthUser) {
+    return this.users.resetPassword(id, dto.password, me.id);
   }
 
   @Patch(':id/status') @Roles(Role.ADMIN)

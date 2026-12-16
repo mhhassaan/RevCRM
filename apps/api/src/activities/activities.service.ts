@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { pageArgs, paginated } from '../common/dto/pagination.dto';
 import { ownerScope } from '../common/utils/ownership';
+import { assertNotArchived } from '../common/utils/archived';
 import { DealsService } from '../deals/deals.service';
 import { LeadsService } from '../leads/leads.service';
 import { CreateActivityDto } from './dto/create-activity.dto';
@@ -22,12 +23,14 @@ export class ActivitiesService {
     if (!!leadId === !!dealId) {
       throw new BadRequestException('Provide exactly one of leadId or dealId');
     }
-    if (leadId) await this.leads.findAccessibleOrThrow(leadId, user);
-    else await this.deals.findAccessibleOrThrow(dealId!, user);
+    return leadId
+      ? { what: 'lead', record: await this.leads.findAccessibleOrThrow(leadId, user) }
+      : { what: 'deal', record: await this.deals.findAccessibleOrThrow(dealId!, user) };
   }
 
   async create(dto: CreateActivityDto, user: AuthUser) {
-    await this.assertParentAccessible(dto.leadId, dto.dealId, user);
+    const { what, record } = await this.assertParentAccessible(dto.leadId, dto.dealId, user);
+    assertNotArchived(record, what); // reading an archived record's notes is fine, adding to them is not
     return this.prisma.activity.create({
       data: { type: dto.type, body: dto.body, leadId: dto.leadId, dealId: dto.dealId, authorId: user.id },
       include,

@@ -5,13 +5,16 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import { json, NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
+import { assertValidJwtSecret } from './common/utils/jwt-secret';
 import { assertValidAppTimeZone, timeZoneMiddleware } from './common/utils/timezone';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { NoNulPipe } from './common/pipes/no-nul.pipe';
 
 /** App-wide setup shared by main.ts and the e2e tests so both behave identically. */
 export function configureApp(app: INestApplication) {
   const config = app.get(ConfigService);
   assertValidAppTimeZone(); // fail fast on a bad APP_TIMEZONE
+  assertValidJwtSecret(config.get('JWT_SECRET')); // ... and on a missing, placeholder or short JWT_SECRET
   app.setGlobalPrefix('api');
   // Security headers (CSP, nosniff, frameguard, HSTS, referrer policy, ...). helmet's default CSP
   // is compatible with Swagger UI at /api/docs (it only needs same-origin scripts/styles + data: images).
@@ -32,7 +35,8 @@ export function configureApp(app: INestApplication) {
   app.use(['/api/leads/import', '/api/contacts/import', '/api/companies/import'], (req: Request, res: Response, next: NextFunction) => importJson(req, res, next));
   app.use(cookieParser());
   app.enableCors({ origin: config.get('WEB_ORIGIN') ?? 'http://localhost:3000', credentials: true });
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
+  // NoNulPipe first: Postgres rejects NUL characters, so they must be a 400 before anything reaches Prisma
+  app.useGlobalPipes(new NoNulPipe(), new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
   app.useGlobalFilters(new AllExceptionsFilter());
 }
 

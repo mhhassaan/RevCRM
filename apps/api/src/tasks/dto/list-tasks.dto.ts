@@ -4,7 +4,7 @@ import { IsEnum, IsIn, IsOptional, IsUUID } from 'class-validator';
 import { PaginationDto } from '../../common/dto/pagination.dto';
 
 export const TASK_SORT_FIELDS = ['dueDate', 'createdAt', 'title', 'status'] as const;
-export const TASK_VIEWS = ['upcoming', 'overdue', 'all'] as const;
+export const TASK_VIEWS = ['upcoming', 'overdue', 'open', 'all'] as const;
 
 export class ListTasksDto extends PaginationDto {
   @ApiPropertyOptional({ enum: TaskStatus, description: 'Ignored when `view` is upcoming/overdue (those imply PENDING)' })
@@ -21,7 +21,9 @@ export class ListTasksDto extends PaginationDto {
 
   @ApiPropertyOptional({
     enum: TASK_VIEWS, default: 'all',
-    description: 'upcoming = PENDING and due now or later; overdue = PENDING and due in the past',
+    description:
+      'upcoming = PENDING and due now or later; overdue = PENDING and due in the past; open = both of those. ' +
+      'These three leave out tasks on an archived lead or deal. all = every task, archived records included.',
   })
   @IsOptional() @IsIn(TASK_VIEWS)
   view: (typeof TASK_VIEWS)[number] = 'all';

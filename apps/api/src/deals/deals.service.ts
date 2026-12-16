@@ -1,11 +1,13 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { ActivityType, DealStage, LeadStatus, Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AutomationService } from '../automation/automation.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { pageArgs, paginated } from '../common/dto/pagination.dto';
-import { ownerScope } from '../common/utils/ownership';
+import { canAccessOwned, ownerScope } from '../common/utils/ownership';
+import { assertNotArchived } from '../common/utils/archived';
+import { assertLinksUsable } from '../common/utils/links';
 import { withNumericValue } from '../common/utils/decimal';
 import { resolveAssignedUser } from '../common/utils/assignment';
 import { LeadsService } from '../leads/leads.service';
@@ -170,6 +172,7 @@ export class DealsService {
       where: { id, ...ownerScope(user) },
       include: {
         ...rowInclude,
+        lead: { select: { id: true, name: true, ownerId: true } },
         contact: { select: { id: true, firstName: true, lastName: true, email: true } },
         history: { orderBy: { changedAt: 'desc' }, include: { changedBy: nameSelect } },
         activities: { orderBy: { createdAt: 'desc' }, include: { author: nameSelect } },
@@ -177,7 +180,12 @@ export class DealsService {
       },
     });
     if (!deal) throw new NotFoundException('Deal not found');
-    return withNumericValue(deal);
+    const { ownerId: leadOwnerId, ...lead } = deal.lead;
+    return {
+      ...withNumericValue(deal),
+      lead: { ...lead, canOpen: canAccessOwned(user, leadOwnerId) }, // a rep may own a deal on someone else's lead
+      tasks: deal.tasks.map((t) => ({ ...t, canUpdate: canAccessOwned(user, t.assigneeId) })),
+    };
   }
 
   /** Admin: any deal. Rep: only their own. Anything else is a 404 (existence is not revealed). */
@@ -192,13 +200,14 @@ export class DealsService {
   async create(dto: CreateDealDto, user: AuthUser) {
     // A rep can only attach deals to their own leads (someone else's lead => 404)
     const lead = await this.leads.findAccessibleOrThrow(dto.leadId, user);
-    if (lead.archivedAt) throw new BadRequestException('Cannot create a deal on an archived lead');
+    assertNotArchived(lead, 'lead');
     const companyId = dto.companyId === undefined ? lead.companyId : dto.companyId;
     const contactId = dto.contactId === undefined ? lead.contactId : dto.contactId;
-    // Admin default owner: the lead's owner (or the admin if the lead is unowned)
+    // Admin default owner: the lead's owner while that user is active, otherwise the admin
     const [ownerId] = await Promise.all([
-      resolveAssignedUser(this.prisma, dto.ownerId, user, lead.ownerId, 'deal'),
-      this.assertLinksExist(companyId, contactId),
+      resolveAssignedUser(this.prisma, dto.ownerId, user, lead.ownerId, 'deal', { fallbackIsDefault: true }),
+      // The lead's own links are not re-checked (the lead may point at a company archived since)
+      assertLinksUsable(this.prisma, dto, { companyId: lead.companyId, contactId: lead.contactId }),
     ]);
 
     const stage = dto.stage ?? 'NEW_OPPORTUNITY';
@@ -227,9 +236,10 @@ export class DealsService {
 
   async update(id: string, dto: UpdateDealDto, user: AuthUser) {
     const existing = await this.findAccessibleOrThrow(id, user);
+    assertNotArchived(existing, 'deal');
     const [ownerId] = await Promise.all([
       resolveAssignedUser(this.prisma, dto.ownerId, user, existing.ownerId, 'deal'),
-      this.assertLinksExist(dto.companyId, dto.contactId),
+      assertLinksUsable(this.prisma, dto, existing),
     ]);
     const updated = await this.prisma.deal.update({
       where: { id },
@@ -244,26 +254,46 @@ export class DealsService {
     return withNumericValue(updated);
   }
 
-  /** Stage + closedAt + history row (+ optional note) + lead conversion on Won + automation (tasks) all in ONE transaction. */
+  /**
+   * Stage + closedAt + history row (+ optional note) + lead conversion on Won + automation (tasks), all in ONE transaction.
+   *
+   * The deal row is locked (SELECT ... FOR UPDATE) and its CURRENT stage is read inside the transaction,
+   * so two moves at the same time run one after the other and each sees the other's result. That keeps
+   * history, closedAt and notifications true when a button is double-clicked or two users move the same deal.
+   * Moving a deal to the stage it is already in is a no-op (200, deal returned unchanged, no history row,
+   * no notification, no automation); if a note was sent it is saved as a plain note on the deal.
+   */
   async changeStage(id: string, dto: ChangeStageDto, user: AuthUser) {
-    const deal = await this.findAccessibleOrThrow(id, user);
-    const { closedAt } = computeStageChange(deal.stage, dto.stage, new Date());
+    await this.findAccessibleOrThrow(id, user); // 404 for other reps' deals, before any lock is taken
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      const [locked] = await tx.$queryRaw<{ stage: DealStage; archivedAt: Date | null }[]>`SELECT "stage", "archivedAt" FROM "Deal" WHERE "id" = ${id}::uuid FOR UPDATE`;
+      if (!locked) throw new NotFoundException('Deal not found');
+      assertNotArchived(locked, 'deal'); // archived deals are read-only, a stage change included
+      const fromStage = locked.stage;
+
+      if (dto.stage === fromStage) {
+        if (dto.note) {
+          await tx.activity.create({
+            data: { type: ActivityType.NOTE, body: dto.note.slice(0, 5000), dealId: id, authorId: user.id },
+          });
+        }
+        return tx.deal.findUniqueOrThrow({ where: { id }, include: rowInclude });
+      }
+
+      const { closedAt } = computeStageChange(fromStage, dto.stage, new Date());
       const result = await tx.deal.update({ where: { id }, data: { stage: dto.stage, closedAt }, include: rowInclude });
       await tx.dealStageHistory.create({
-        data: { dealId: id, fromStage: deal.stage, toStage: dto.stage, changedById: user.id },
+        data: { dealId: id, fromStage, toStage: dto.stage, changedById: user.id },
       });
-      if (dto.stage !== deal.stage) {
-        await this.notifications.dealStageChanged(tx, result, deal.stage, dto.stage, user.id);
-        if (dto.stage === DealStage.WON) await this.convertLeadOnWin(tx, result, user.id);
-        await this.automation.onDealStageChanged(tx, { deal: result, previousStage: deal.stage, newStage: dto.stage, actorId: user.id });
-      }
+      await this.notifications.dealStageChanged(tx, result, fromStage, dto.stage, user.id);
+      if (dto.stage === DealStage.WON) await this.convertLeadOnWin(tx, result, user.id);
+      await this.automation.onDealStageChanged(tx, { deal: result, previousStage: fromStage, newStage: dto.stage, actorId: user.id });
       if (dto.note) {
         await tx.activity.create({
           data: {
             type: ActivityType.NOTE,
-            body: `Stage changed from ${STAGE_LABEL[deal.stage]} to ${STAGE_LABEL[dto.stage]}: ${dto.note}`.slice(0, 5000),
+            body: `Stage changed from ${STAGE_LABEL[fromStage]} to ${STAGE_LABEL[dto.stage]}: ${dto.note}`.slice(0, 5000),
             dealId: id,
             authorId: user.id,
           },
@@ -304,18 +334,15 @@ export class DealsService {
   }
 
   private async setArchived(id: string, user: AuthUser, archivedAt: Date | null) {
-    await this.findAccessibleOrThrow(id, user);
-    const deal = await this.prisma.deal.update({ where: { id }, data: { archivedAt }, include: rowInclude });
+    const existing = await this.findAccessibleOrThrow(id, user);
+    if (!archivedAt && existing.archivedAt) {
+      // Restoring a deal under an archived lead would leave an open deal on a hidden lead: restore the lead instead
+      const lead = await this.prisma.lead.findUniqueOrThrow({ where: { id: existing.leadId }, select: { archivedAt: true } });
+      assertNotArchived(lead, 'lead');
+    }
+    // Archiving twice must not move archivedAt: a lead's restore finds its deals by that exact timestamp
+    const data = archivedAt && existing.archivedAt ? {} : { archivedAt };
+    const deal = await this.prisma.deal.update({ where: { id }, data, include: rowInclude });
     return withNumericValue(deal);
-  }
-
-  /** companyId / contactId must point at real rows, otherwise a clear 400 (not a DB error). */
-  private async assertLinksExist(companyId?: string | null, contactId?: string | null) {
-    const [company, contact] = await Promise.all([
-      companyId ? this.prisma.company.findUnique({ where: { id: companyId } }) : true,
-      contactId ? this.prisma.contact.findUnique({ where: { id: contactId } }) : true,
-    ]);
-    if (!company) throw new BadRequestException('Company not found');
-    if (!contact) throw new BadRequestException('Contact not found');
   }
 }

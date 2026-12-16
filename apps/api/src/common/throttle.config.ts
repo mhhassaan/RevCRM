@@ -22,7 +22,7 @@ export function envInt(name: string, fallback: number): number {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
 }
 
-/** Brute-force protection for POST /api/auth/login (default 5 per minute per IP). */
+/** Brute-force protection for POST /api/auth/login and /api/auth/change-password (default 5 per minute per IP, counted per route). */
 export const LoginThrottle = () =>
   Throttle({ default: { limit: () => envInt('THROTTLE_LOGIN_LIMIT', 5), ttl: STRICT_TTL_MS } });
 
@@ -34,6 +34,7 @@ export const AiThrottle = () =>
 export function throttleMessage(context: ExecutionContext): string {
   const path: string = context.switchToHttp().getRequest().originalUrl ?? '';
   if (path.startsWith('/api/auth/login')) return 'Too many login attempts, try again in a minute';
+  if (path.startsWith('/api/auth/change-password')) return 'Too many attempts, try again in a minute';
   if (path.startsWith('/api/ai/')) return 'Too many AI requests, try again in a minute';
   return 'Too many requests, please slow down and try again shortly';
 }

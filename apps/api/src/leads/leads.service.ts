@@ -5,7 +5,9 @@ import { AutomationService } from '../automation/automation.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { pageArgs, paginated } from '../common/dto/pagination.dto';
-import { ownerScope } from '../common/utils/ownership';
+import { canAccessOwned, ownerScope } from '../common/utils/ownership';
+import { assertNotArchived } from '../common/utils/archived';
+import { assertLinksUsable } from '../common/utils/links';
 import { withNumericValue } from '../common/utils/decimal';
 import { capRows, CsvExport, EXPORT_FETCH_ROWS, isoDate } from '../common/utils/csv-export';
 import { CsvColumn, toCsv } from '../common/utils/csv';
@@ -196,7 +198,7 @@ export class LeadsService {
         contact: { select: { id: true, firstName: true, lastName: true, email: true } },
         deals: {
           where: { archivedAt: null },
-          select: { id: true, title: true, stage: true, value: true, ownerId: true },
+          select: { id: true, title: true, stage: true, value: true, ownerId: true, owner: ownerSelect },
           orderBy: { createdAt: 'desc' },
         },
         activities: { orderBy: { createdAt: 'desc' }, include: { author: ownerSelect } },
@@ -218,7 +220,14 @@ export class LeadsService {
       openDealValue: open.reduce((s, d) => s + Number(d.value), 0),
       overdueTaskCount: pending.filter((t) => t.dueDate.getTime() < now.getTime()).length,
     }, now);
-    return { ...lead, deals: lead.deals.map(withNumericValue), score, nextFollowUp: toNextFollowUp(pending[0], now) };
+    return {
+      ...lead,
+      // canOpen / canUpdate: what THIS viewer may do with each linked row (a rep can only open own deals and change own tasks)
+      deals: lead.deals.map((d) => ({ ...withNumericValue(d), canOpen: canAccessOwned(user, d.ownerId) })),
+      tasks: lead.tasks.map((t) => ({ ...t, canUpdate: canAccessOwned(user, t.assigneeId) })),
+      score,
+      nextFollowUp: toNextFollowUp(pending[0], now),
+    };
   }
 
   /**
@@ -375,7 +384,8 @@ export class LeadsService {
 
   async update(id: string, dto: UpdateLeadDto, user: AuthUser) {
     const existing = await this.findAccessibleOrThrow(id, user);
-    const [ownerId] = await Promise.all([this.resolveOwner(dto.ownerId, user, existing.ownerId), this.assertLinksExist(dto)]);
+    assertNotArchived(existing, 'lead');
+    const [ownerId] = await Promise.all([this.resolveOwner(dto.ownerId, user, existing.ownerId), this.assertLinksExist(dto, existing)]);
 
     // Did the status actually change? (PATCH with the same status is not a change.)
     const statusChangedTo = dto.status && dto.status !== existing.status ? dto.status : null;
@@ -401,33 +411,66 @@ export class LeadsService {
         });
       }
       if (updated.ownerId !== existing.ownerId) {
-        // Open automatic tasks (First contact, follow-up) follow the lead to its new owner. Manual tasks stay.
-        const moved = updated.ownerId
-          ? (await tx.task.updateMany({
-              where: { leadId: id, status: TaskStatus.PENDING, source: TaskSource.AUTOMATION, NOT: { assigneeId: updated.ownerId } },
-              data: { assigneeId: updated.ownerId },
-            })).count
-          : 0;
+        const moved = updated.ownerId ? await this.moveOpenWork(tx, id, updated.ownerId) : {};
         await this.notifications.leadAssigned(tx, updated, user.id, moved);
       }
       return updated;
     });
   }
 
+  /**
+   * The lead has a new owner (a user, not "unassigned"): its open work follows it, in the same transaction,
+   * so one rep does not keep deals and tasks on a lead only another rep can open.
+   *  - open deals (not Won/Lost, not archived) move to the new owner. Won and Lost deals keep their owner (history).
+   *  - pending automatic tasks (First contact, follow-ups) on the lead and on those deals move too. Manual tasks stay.
+   * Returns how many deals and tasks moved (used in the notification).
+   */
+  private async moveOpenWork(tx: Prisma.TransactionClient, leadId: string, newOwnerId: string) {
+    const openDeals = await tx.deal.findMany({
+      where: { leadId, archivedAt: null, stage: OPEN_DEAL_STAGES, NOT: { ownerId: newOwnerId } },
+      select: { id: true },
+    });
+    const dealIds = openDeals.map((d) => d.id);
+    if (dealIds.length) await tx.deal.updateMany({ where: { id: { in: dealIds } }, data: { ownerId: newOwnerId } });
+    const tasks = await tx.task.updateMany({
+      where: {
+        status: TaskStatus.PENDING, source: TaskSource.AUTOMATION, NOT: { assigneeId: newOwnerId },
+        OR: [{ leadId }, ...(dealIds.length ? [{ dealId: { in: dealIds } }] : [])],
+      },
+      data: { assigneeId: newOwnerId },
+    });
+    return { deals: dealIds.length, tasks: tasks.count };
+  }
+
   archive(id: string, user: AuthUser) {
-    return this.setArchived(id, user, new Date());
+    return this.setArchived(id, user, true);
   }
 
   restore(id: string, user: AuthUser) {
-    return this.setArchived(id, user, null);
+    return this.setArchived(id, user, false);
   }
 
-  private async setArchived(id: string, user: AuthUser, archivedAt: Date | null) {
-    await this.findAccessibleOrThrow(id, user);
-    return this.prisma.lead.update({
-      where: { id },
-      data: { archivedAt },
-      include: { owner: ownerSelect, company: companySelect },
+  /**
+   * Archive / restore a lead, with its open deals, in one transaction.
+   *  - Archiving also archives the lead's OPEN deals (not Won/Lost, not already archived) with the SAME
+   *    archivedAt as the lead. Won and Lost deals are untouched, so won revenue stays true.
+   *  - Restoring brings back exactly the deals whose archivedAt equals the lead's archivedAt, so a deal
+   *    someone archived on its own earlier stays archived.
+   * Archiving an archived lead (or restoring a live one) changes nothing.
+   */
+  private async setArchived(id: string, user: AuthUser, archive: boolean) {
+    const lead = await this.findAccessibleOrThrow(id, user);
+    return this.prisma.$transaction(async (tx) => {
+      if (archive && !lead.archivedAt) {
+        const archivedAt = new Date();
+        await tx.deal.updateMany({ where: { leadId: id, archivedAt: null, stage: OPEN_DEAL_STAGES }, data: { archivedAt } });
+        return tx.lead.update({ where: { id }, data: { archivedAt }, include: { owner: ownerSelect, company: companySelect } });
+      }
+      if (!archive && lead.archivedAt) {
+        await tx.deal.updateMany({ where: { leadId: id, archivedAt: lead.archivedAt }, data: { archivedAt: null } });
+        return tx.lead.update({ where: { id }, data: { archivedAt: null }, include: { owner: ownerSelect, company: companySelect } });
+      }
+      return tx.lead.findUniqueOrThrow({ where: { id }, include: { owner: ownerSelect, company: companySelect } });
     });
   }
 
@@ -436,7 +479,7 @@ export class LeadsService {
   /**
    * Decide who owns the lead after a create/update.
    *  - Rep: always themselves. Sending someone else's id is a 403.
-   *  - Admin: the given user (must exist and be ACTIVE), or `current` if not provided.
+   *  - Admin: the given user (must exist and be ACTIVE, unless it is the current owner again), or `current` if not provided.
    * `undefined` in the dto means "not sent", `null` means "unassign" (admin only).
    */
   async resolveOwner(
@@ -453,19 +496,21 @@ export class LeadsService {
     }
     if (requested === undefined) return current;
     if (requested === null) return null;
+    if (requested === current) return current; // unchanged, so a since-deactivated owner does not block saving the lead
     const owner = await this.prisma.user.findUnique({ where: { id: requested } });
     if (!owner) throw new BadRequestException('Owner not found');
     if (!owner.isActive) throw new BadRequestException('Cannot assign a lead to an inactive user');
     return owner.id;
   }
 
-  /** companyId / contactId must point at real rows, otherwise a clear 400 (not a DB error). */
-  private async assertLinksExist(dto: { companyId?: string | null; contactId?: string | null }) {
-    const [company, contact] = await Promise.all([
-      dto.companyId ? this.prisma.company.findUnique({ where: { id: dto.companyId } }) : true,
-      dto.contactId ? this.prisma.contact.findUnique({ where: { id: dto.contactId } }) : true,
-    ]);
-    if (!company) throw new BadRequestException('Company not found');
-    if (!contact) throw new BadRequestException('Contact not found');
+  /**
+   * companyId / contactId must point at real, non-archived rows, otherwise a clear 400 (not a DB error).
+   * `current` is the lead's existing links on update: re-sending a link that did not change is always fine.
+   */
+  private assertLinksExist(
+    dto: { companyId?: string | null; contactId?: string | null },
+    current: { companyId: string | null; contactId: string | null } = { companyId: null, contactId: null },
+  ) {
+    return assertLinksUsable(this.prisma, dto, current);
   }
 }

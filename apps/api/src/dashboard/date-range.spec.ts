@@ -31,6 +31,7 @@ describe('resolveDateRange', () => {
   it.each([
     ['2025-13-01', undefined], ['2025-02-30', undefined], ['yesterday', undefined],
     ['2025-6-1', undefined], [undefined, 'nope'], ['2025-06-01T00:00:00Z', undefined],
+    ['0000-01-01', undefined], ['1899-12-31', undefined], [undefined, '9999-12-31'], [undefined, '2101-01-01'],
   ])('rejects invalid date %s / %s', (from, to) => {
     expect(() => resolveDateRange(from, to, NOW)).toThrow(BadRequestException);
   });

@@ -127,6 +127,13 @@ export class AutomationService {
 
   // ---------- shared machinery ----------
 
+  /** `userId` when that user is active, otherwise `fallbackId` (the signed-in user who caused the event). */
+  private async activeAssignee(tx: Prisma.TransactionClient, userId: string, fallbackId: string): Promise<string> {
+    if (userId === fallbackId) return userId;
+    const user = await tx.user.findUnique({ where: { id: userId }, select: { isActive: true } });
+    return user?.isActive ? userId : fallbackId;
+  }
+
   /**
    * Run one rule for one entity, at most once ever. Returns the created task, or null when the rule
    * is disabled or already ran for this entity.
@@ -158,9 +165,12 @@ export class AutomationService {
       return null;
     }
 
+    const taskSpec = spec(settings.dueInDays);
     const task = await tx.task.create({
       data: {
-        ...spec(settings.dueInDays),
+        ...taskSpec,
+        // A deactivated owner gets no new work: the task goes to the person who triggered the rule instead
+        assigneeId: await this.activeAssignee(tx, taskSpec.assigneeId, actorId),
         dueDate: dueDateIn(settings.dueInDays),
         createdById: null, // null = not created by a person
         source: TaskSource.AUTOMATION,

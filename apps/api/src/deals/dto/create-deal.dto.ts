@@ -1,8 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { DealStage } from '@prisma/client';
 import { Type } from 'class-transformer';
-import { IsDateString, IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+import { IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 import { Trim } from '../../common/transforms/transforms';
+import { IsCrmDate } from '../../common/validators/crm-date';
 
 export class CreateDealDto {
   @ApiProperty({ example: 'Acme - Annual support' })
@@ -15,7 +16,7 @@ export class CreateDealDto {
   value!: number;
 
   @ApiPropertyOptional({ example: '2026-12-31', nullable: true })
-  @IsOptional() @IsDateString()
+  @IsOptional() @IsCrmDate()
   expectedCloseDate?: string | null;
 
   @ApiPropertyOptional({ enum: DealStage, default: DealStage.NEW_OPPORTUNITY })

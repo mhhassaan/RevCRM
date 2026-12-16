@@ -74,7 +74,12 @@ export class DealsController {
   @Patch(':id/stage')
   @ApiOkResponse()
   @ApiErrors(404)
-  @ApiOperation({ summary: 'Move the deal to another stage (history row + closedAt + optional note, one transaction)' })
+  @ApiOperation({
+    summary: 'Move the deal to another stage (history row + closedAt + optional note, one transaction)',
+    description:
+      'The deal row is locked while it changes, so simultaneous moves run one after the other. ' +
+      'Sending the stage the deal is already in is a no-op: 200, the deal unchanged, no history row; a note sent with it is saved as a plain note.',
+  })
   changeStage(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ChangeStageDto, @CurrentUser() user: AuthUser) {
     return this.deals.changeStage(id, dto, user);
   }

@@ -14,7 +14,7 @@ async function main() {
   const { buildSwaggerDocument, configureApp } = require('../dist/setup');
   // Placeholders so the script works without a .env file; nothing is read from or written to the DB.
   process.env.DATABASE_URL ??= 'postgresql://user:pass@localhost:5432/crm';
-  process.env.JWT_SECRET ??= 'openapi-export-only';
+  process.env.JWT_SECRET ??= 'openapi-export-only-not-a-real-secret';
   const app = await NestFactory.create(AppModule, { logger: ["error"] });
   configureApp(app);
   const out = resolve(__dirname, '../../../docs/openapi.json');

@@ -13,6 +13,15 @@ export function ownerScope(user: Pick<AuthUser, 'id' | 'role'>, field = 'ownerId
 }
 
 /**
+ * Can this user open / change a record owned by `ownerId`? Same rule as ownerScope, for a row already loaded:
+ * admin yes, a rep only their own. Detail pages use it to mark linked deals and tasks the viewer cannot open,
+ * so the web shows them as plain text instead of a link that would answer 404.
+ */
+export function canAccessOwned(user: Pick<AuthUser, 'id' | 'role'>, ownerId: string | null | undefined): boolean {
+  return user.role === Role.ADMIN || ownerId === user.id;
+}
+
+/**
  * Shared directory rule (companies / contacts): everyone can read, but a rep may only
  * change records they created. Admin may change anything.
  */

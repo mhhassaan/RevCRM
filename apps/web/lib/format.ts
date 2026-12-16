@@ -26,8 +26,11 @@ export const toOptions = (labels: Record<string, string>) =>
 export const formatDate = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 
-export const formatMoney = (n: number) =>
-  new Intl.NumberFormat(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
+/** $1,234.50 when the amount has cents, $1,235 when it is a whole number of dollars. */
+export const formatMoney = (n: number) => {
+  const cents = Math.round(n * 100) % 100 !== 0;
+  return new Intl.NumberFormat(undefined, { style: "currency", currency: "USD", minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: cents ? 2 : 0 }).format(n);
+};
 
 export const formatDateTime = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });

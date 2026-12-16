@@ -71,14 +71,16 @@ enum TaskSource {
 }
 
 model User {
-  id           String   @id @default(uuid()) @db.Uuid
-  email        String   @unique // always stored lower-cased
-  name         String
-  passwordHash String
-  role         Role     @default(SALES_REP)
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id                String    @id @default(uuid()) @db.Uuid
+  email             String    @unique // always stored lower-cased
+  name              String
+  passwordHash      String
+  role              Role      @default(SALES_REP)
+  isActive          Boolean   @default(true)
+  // Set when the password is changed or reset. Login tokens issued before it stop working (see JwtStrategy).
+  passwordChangedAt DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   companiesCreated      Company[]           @relation("CompanyCreatedBy")
   contactsCreated       Contact[]           @relation("ContactCreatedBy")
@@ -167,6 +169,8 @@ model Lead {
   @@index([ownerId])
   @@index([email])
   @@index([name])
+  @@index([companyId])
+  @@index([contactId])
 }
 
 model Deal {
@@ -197,6 +201,8 @@ model Deal {
   @@index([ownerId])
   @@index([leadId])
   @@index([closedAt])
+  @@index([companyId])
+  @@index([contactId])
 }
 
 model DealStageHistory {
@@ -249,6 +255,9 @@ model Task {
   notifications Notification[]
 
   @@index([assigneeId, status, dueDate])
+  @@index([leadId])
+  @@index([dealId])
+  @@index([contactId])
 }
 
 model Activity {

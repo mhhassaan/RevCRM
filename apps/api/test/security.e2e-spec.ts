@@ -125,6 +125,16 @@ describe('Security: helmet + rate limiting (e2e)', () => {
       await http().post(`/api/ai/leads/${leadId}/email-draft`).set('Cookie', cookie).send({}).expect((r) => expect(r.status).not.toBe(429));
     });
 
+    it('limits POST /api/auth/change-password like login (5/min, own counter) and a wrong current password is a 400 until then', async () => {
+      const login = await http().post('/api/auth/login').set('X-Forwarded-For', '203.0.113.90').send({ email: 'rep@test.local', password: PASSWORD }).expect(200);
+      const cookie = (login.headers['set-cookie'] as unknown as string[])[0].split(';')[0];
+      const change = () => http().post('/api/auth/change-password').set('Cookie', cookie).set('X-Forwarded-For', '203.0.113.90')
+        .send({ currentPassword: 'not-the-password', newPassword: 'Brand-new-pass1' });
+      for (let i = 0; i < 5; i++) await change().expect(400);
+      const res = await change().expect(429);
+      expect(res.body).toMatchObject({ statusCode: 429, message: 'Too many attempts, try again in a minute', path: '/api/auth/change-password' });
+    });
+
     it('applies the general limit (8 here) to every other route', async () => {
       for (let i = 0; i < 8; i++) await http().get('/api/auth/me').set('X-Forwarded-For', '198.51.100.9').expect(401);
       const res = await http().get('/api/auth/me').set('X-Forwarded-For', '198.51.100.9').expect(429);

@@ -95,9 +95,9 @@ export default function DealDetailPage() {
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <StageControl dealId={d.id} title={d.title} stage={d.stage} onChanged={changed} />
+        <StageControl dealId={d.id} title={d.title} stage={d.stage} onChanged={changed} readOnly={archived} />
         <span className="flex-1" />
-        <Button size="sm" variant="secondary" icon={faPen} onClick={() => setEditing(true)}>Edit</Button>
+        {!archived && <Button size="sm" variant="secondary" icon={faPen} onClick={() => setEditing(true)}>Edit</Button>}
         {archived ? (
           <Button size="sm" variant="secondary" icon={faRotateLeft} disabled={busy} onClick={() => setArchived(false)}>Restore</Button>
         ) : (
@@ -105,6 +105,7 @@ export default function DealDetailPage() {
         )}
       </div>
       {actionError && <div className="mt-2"><Alert>{actionError}</Alert></div>}
+      {archived && <div className="mt-3"><Alert tone="info">This deal is archived. Restore it to make changes.</Alert></div>}
 
       <div className="mt-4 grid grid-cols-2 gap-3 border-y border-slate-200 py-3">
         <Fact label="Value">{formatMoney(d.value)}</Fact>
@@ -112,7 +113,7 @@ export default function DealDetailPage() {
           {closed && d.closedAt ? formatDate(d.closedAt) : d.expectedCloseDate ? `${formatDate(dateOnly(d.expectedCloseDate))}${overdue ? ", overdue" : ""}` : null}
         </Fact>
         <Fact label="Owner">{d.owner.name}</Fact>
-        <Fact label="Lead"><Link className={link} href={`/leads/${d.lead.id}`}>{d.lead.name}</Link></Fact>
+        <Fact label="Lead">{d.lead.canOpen === false ? d.lead.name : <Link className={link} href={`/leads/${d.lead.id}`}>{d.lead.name}</Link>}</Fact>
         <Fact label="Company">{d.company && <Link className={link} href={`/companies/${d.company.id}`}>{d.company.name}</Link>}</Fact>
         <Fact label="Contact">{d.contact && <Link className={link} href={`/contacts/${d.contact.id}`}>{d.contact.firstName} {d.contact.lastName}</Link>}</Fact>
       </div>
@@ -130,8 +131,8 @@ export default function DealDetailPage() {
       </section>
 
       <div className="mt-4 space-y-4">
-        <TasksCard tasks={d.tasks} link={{ dealId: d.id }} onChanged={changed} />
-        <ActivityFeed activities={d.activities} parent={{ dealId: d.id }} onAdded={deal.reload} />
+        <TasksCard tasks={d.tasks} link={{ dealId: d.id }} onChanged={changed} canAdd={!archived} />
+        <ActivityFeed activities={d.activities} parent={{ dealId: d.id }} onAdded={deal.reload} readOnly={archived} />
       </div>
 
       <DealFormModal open={editing} deal={d} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); toast("Deal saved"); changed(); }} />

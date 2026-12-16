@@ -1,6 +1,17 @@
 import { NotFoundException } from '@nestjs/common';
 import { NotificationType } from '@prisma/client';
-import { NotificationsService, shouldNotify } from './notifications.service';
+import { NotificationsService, shouldNotify, movedWorkText } from './notifications.service';
+
+describe('movedWorkText', () => {
+  it.each([
+    [{}, undefined], [{ deals: 0, tasks: 0 }, undefined],
+    [{ tasks: 1 }, 'Includes 1 open task.'], [{ tasks: 2 }, 'Includes 2 open tasks.'],
+    [{ deals: 1 }, 'Includes 1 open deal.'], [{ deals: 2, tasks: 1 }, 'Includes 2 open deals and 1 open task.'],
+    [{ deals: 1, tasks: 3 }, 'Includes 1 open deal and 3 open tasks.'],
+  ])('%j -> %s', (moved, text) => {
+    expect(movedWorkText(moved)).toBe(text);
+  });
+});
 
 describe('shouldNotify', () => {
   it('notifies someone other than the actor', () => expect(shouldNotify('u2', 'u1')).toBe(true));

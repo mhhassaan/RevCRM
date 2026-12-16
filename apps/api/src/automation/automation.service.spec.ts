@@ -17,6 +17,7 @@ describe('AutomationService', () => {
       task: { create: jest.fn().mockResolvedValue({ id: 't1' }) },
       lead: { findUnique: jest.fn().mockResolvedValue({ id: 'l1', status: LeadStatus.QUALIFIED, archivedAt: null }), update: jest.fn() },
       activity: { create: jest.fn() },
+      user: { findUnique: jest.fn().mockResolvedValue({ isActive: true }) },
     };
     notifications = { automationTaskCreated: jest.fn().mockResolvedValue(true) };
     service = new AutomationService({} as any, notifications);
@@ -52,6 +53,14 @@ describe('AutomationService', () => {
 
     it('also fires for a lead created as QUALIFIED (no previous status)', async () => {
       expect(await change(null, LeadStatus.QUALIFIED)).toBe(true);
+    });
+
+    it('assigns to the acting user when the lead owner is inactive', async () => {
+      tx.user.findUnique.mockResolvedValue({ isActive: false });
+      await change(LeadStatus.NEW, LeadStatus.QUALIFIED);
+      expect(tx.user.findUnique).toHaveBeenCalledWith({ where: { id: 'owner-1' }, select: { isActive: true } });
+      expect(tx.task.create.mock.calls[0][0].data.assigneeId).toBe('actor-1');
+      expect(notifications.automationTaskCreated.mock.calls[0][1]).toEqual({ id: 't1' });
     });
 
     it('assigns to the acting user when the lead has no owner', async () => {
@@ -118,6 +127,16 @@ describe('AutomationService', () => {
       expect(data).toMatchObject({ title: 'Follow up on proposal: Big Deal', dealId: 'd1', assigneeId: 'dealowner-1', source: TaskSource.AUTOMATION, createdById: null });
       expect(data.leadId).toBeUndefined();
       expect(daysUntil(data.dueDate)).toBeCloseTo(3, 2);
+    });
+
+    it('goes to the acting user when the deal owner is inactive, and skips the lookup when the actor owns the deal', async () => {
+      tx.user.findUnique.mockResolvedValue({ isActive: false });
+      await stage(DealStage.IN_DISCUSSION, DealStage.PROPOSAL);
+      expect(tx.task.create.mock.calls[0][0].data.assigneeId).toBe('actor-1');
+
+      tx.user.findUnique.mockClear();
+      await service.onDealStageChanged(tx, { deal: { ...deal, id: 'd2', ownerId: 'actor-1' }, previousStage: null, newStage: DealStage.PROPOSAL, actorId: 'actor-1' });
+      expect(tx.user.findUnique).not.toHaveBeenCalled();
     });
 
     it('fires for a deal created in Proposal; ignores same-stage and other stages', async () => {

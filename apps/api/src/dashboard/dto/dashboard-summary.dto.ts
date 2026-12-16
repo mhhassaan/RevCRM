@@ -38,7 +38,7 @@ export class DealsSummaryDto {
 export class TasksSummaryDto {
   @ApiProperty({ description: 'SNAPSHOT: PENDING tasks' }) pending!: number;
   @ApiProperty({ description: 'SNAPSHOT: PENDING tasks whose due date has passed' }) overdue!: number;
-  @ApiProperty({ description: 'SNAPSHOT: PENDING tasks due today (UTC day)' }) dueToday!: number;
+  @ApiProperty({ description: 'SNAPSHOT: PENDING tasks due today (a day in the workspace time zone)' }) dueToday!: number;
   @ApiProperty({ description: 'IN RANGE: tasks completed (completedAt) within the range' }) completedInRange!: number;
 }
 

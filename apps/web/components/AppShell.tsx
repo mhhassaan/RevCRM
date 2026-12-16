@@ -6,13 +6,14 @@ import { api } from "@/lib/api";
 import type { Paginated, Task, User } from "@/lib/types";
 import {
   faAddressBook, faBuilding, faBullseye, faChevronLeft, faChevronRight, faGaugeHigh, faHandshake, faListCheck,
-  faMagnifyingGlass, faGears, faRightFromBracket, faUserGear, type IconDefinition,
+  faKey, faMagnifyingGlass, faGears, faRightFromBracket, faUserGear, type IconDefinition,
 } from "@fortawesome/free-solid-svg-icons";
 import { Icon, Kbd, Menu, Tooltip } from "@/components/ui";
 import { initials } from "@/lib/format";
 import { Logo } from "@/components/Logo";
 import { CommandPalette } from "@/components/CommandPalette";
 import { NotificationBell } from "@/components/NotificationBell";
+import { ChangePasswordModal } from "@/components/ChangePasswordModal";
 
 const UserContext = createContext<User | null>(null);
 /** Current signed-in user (only valid inside the app shell). */
@@ -61,6 +62,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsedState] = useState(readCollapsed);
   const [animate, setAnimate] = useState(false); // width transition only for clicks, not the `[` key
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
   const [titleEl, setTitleEl] = useState<HTMLElement | null>(null);
   const [actionsEl, setActionsEl] = useState<HTMLElement | null>(null);
   const pathname = usePathname();
@@ -169,7 +171,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Menu
                     side="right"
                     header={<><b className="block font-semibold text-slate-900">{user.name}</b><span className="text-xs text-slate-500">{ROLE_LABEL[user.role]}, {user.email}</span></>}
-                    items={[{ label: "Sign out", icon: faRightFromBracket, onSelect: logout }]}
+                    items={[
+                      { label: "Change password", icon: faKey, onSelect: () => setChangingPassword(true) },
+                      { label: "Sign out", icon: faRightFromBracket, onSelect: logout },
+                    ]}
                     trigger={
                       <button type="button" aria-label="Account menu" className="press flex h-11 w-full items-center gap-2.5 rounded-lg px-2 text-left hover:bg-slate-900/5">
                         <span className="grid size-7 shrink-0 place-items-center rounded-full bg-indigo-200 text-[11px] font-semibold text-indigo-900">{initials(user.name)}</span>
@@ -216,6 +221,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <main className="relative min-h-0 flex-1 overflow-auto">{children}</main>
           </div>
         </div>
+        <ChangePasswordModal open={changingPassword} onClose={() => setChangingPassword(false)} />
         {paletteOpen && <CommandPalette user={user} onClose={() => setPaletteOpen(false)} onToggleSidebar={() => setCollapsed(!collapsed, false)} collapsed={collapsed} onSignOut={logout} />}
       </ShellContext.Provider>
     </UserContext.Provider>

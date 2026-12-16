@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsDateString, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { Trim, TrimOrNull } from '../../common/transforms/transforms';
+import { IsCrmDate } from '../../common/validators/crm-date';
 
 export class CreateTaskDto {
   @ApiProperty({ example: 'Send proposal' })
@@ -10,8 +11,8 @@ export class CreateTaskDto {
   @ApiPropertyOptional({ nullable: true }) @TrimOrNull() @IsOptional() @IsString() @MaxLength(5000)
   description?: string | null;
 
-  @ApiProperty({ example: '2026-12-20T09:00:00.000Z', description: 'ISO 8601 date or date-time' })
-  @IsDateString()
+  @ApiProperty({ example: '2026-12-20T09:00:00.000Z', description: 'YYYY-MM-DD or ISO date-time with offset, years 1900-2100' })
+  @IsCrmDate()
   dueDate!: string;
 
   @ApiPropertyOptional({ description: 'Admin only. Reps may omit it or send their own id.' })

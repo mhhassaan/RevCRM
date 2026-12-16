@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Post, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Response } from 'express';
 import { AuthService } from './auth.service';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { AUTH_COOKIE } from './jwt.strategy';
 import { Public } from '../common/decorators/public.decorator';
@@ -42,6 +43,22 @@ export class AuthController {
   @ApiOperation({ summary: 'Clear the auth cookie' })
   logout(@Res({ passthrough: true }) res: Response) {
     res.clearCookie(AUTH_COOKIE, cookieOptions);
+  }
+
+  @Post('change-password')
+  @LoginThrottle()
+  @HttpCode(200)
+  @ApiOkResponse()
+  @ApiCookieAuth('access_token') @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Change your own password',
+    description: 'Needs the current password (400 when it is wrong). Your other sessions end; this one gets a fresh cookie and carries on. Limited like login.',
+  })
+  @ApiErrors(401, 429)
+  async changePassword(@CurrentUser() me: AuthUser, @Body() dto: ChangePasswordDto, @Res({ passthrough: true }) res: Response) {
+    const { token, user } = await this.auth.changePassword(me.id, dto.currentPassword, dto.newPassword);
+    res.cookie(AUTH_COOKIE, token, { ...cookieOptions, maxAge: EIGHT_HOURS_MS });
+    return user;
   }
 
   @Get('me')

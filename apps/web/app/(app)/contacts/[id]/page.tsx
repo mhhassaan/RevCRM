@@ -92,7 +92,7 @@ export default function ContactDetailPage() {
 
       <Section title="Related leads" count={c.leads.length} empty="No leads you can see."><LeadRows leads={c.leads} /></Section>
       <Section title="Deals" count={c.deals.length} empty="No deals yet."><DealRows deals={c.deals} /></Section>
-      <div className="mt-5"><TasksCard tasks={c.tasks} link={{ contactId: c.id }} onChanged={changed} /></div>
+      <div className="mt-5"><TasksCard tasks={c.tasks} link={{ contactId: c.id }} onChanged={changed} canAdd={!archived} /></div>
 
       <p className="mt-6 text-xs text-slate-400">Created by {c.createdBy.name}</p>
 

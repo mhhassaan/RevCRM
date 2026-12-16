@@ -1,7 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { addDays, getAppTimeZone, todayIn, zonedDayStartUtc } from '../common/utils/timezone';
-
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+import { parseCrmDate } from '../common/validators/crm-date';
 
 /** A resolved reporting window. `start` is inclusive, `endExclusive` is the first instant AFTER the range. */
 export interface DateRange {
@@ -11,10 +10,9 @@ export interface DateRange {
   endExclusive: Date; // local midnight after `to`, so the whole `to` day is included
 }
 
-/** Validate "YYYY-MM-DD" strictly (rejects 2025-02-31, "yesterday", "2025-1-5"...). Returns the same string. */
+/** Validate "YYYY-MM-DD" strictly (rejects 2025-02-31, "yesterday", "2025-1-5", years outside 1900-2100). Returns the same string. */
 function parseDay(value: string, field: string): string {
-  const d = new Date(`${value}T00:00:00.000Z`);
-  if (!DATE_RE.test(value) || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== value) {
+  if (!parseCrmDate(value, { dateOnly: true })) {
     throw new BadRequestException(`${field} must be a valid date in YYYY-MM-DD format`);
   }
   return value;

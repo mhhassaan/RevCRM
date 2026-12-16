@@ -103,6 +103,8 @@ export interface TaskLite {
   /** AUTOMATION = created by a rule (e.g. lead qualified), MANUAL = by a person. */
   source?: "MANUAL" | "AUTOMATION";
   assignee: IdName;
+  /** Set on lead, deal and contact pages: false when this viewer may not change the task (it is assigned to someone else). */
+  canUpdate?: boolean;
 }
 
 /** Task as returned by /api/tasks (list + create + update). */
@@ -128,7 +130,7 @@ export interface Deal {
   closedAt: string | null;
   archivedAt: string | null;
   createdAt: string;
-  lead: IdName;
+  lead: IdName & { canOpen?: boolean }; // canOpen is sent on the deal detail: false when the viewer cannot open the lead
   company: IdName | null;
   owner: IdName;
 }
@@ -154,6 +156,9 @@ export interface DealSummary {
   stage: DealStage;
   value: number;
   ownerId: string;
+  /** Sent on the lead detail: the deal's owner, and false when the viewer cannot open the deal. */
+  owner?: IdName;
+  canOpen?: boolean;
 }
 
 /** One row of a lead's status history (null fromStatus = the lead was created). */

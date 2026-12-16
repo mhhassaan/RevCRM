@@ -13,6 +13,8 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 | Reps see only their own leads/deals/tasks | ✅ | `ownerScope()` in `api/common/utils/ownership.ts`, used by the services; e2e 404 tests |
 | Admin sees everything and can assign owners | ✅ | `api/common/utils/assignment.ts`; leads/deals/tasks services |
 | Passwords hashed | ✅ | bcryptjs in `api/users/users.service.ts` / `auth.service.ts` |
+| Password reset (admin) and change (own); old sessions end | ✅ | `PATCH /users/:id/password`, `POST /auth/change-password`, `User.passwordChangedAt` against the token `iat` (`api/auth/token-validity.ts`); e2e `passwords.e2e-spec.ts` |
+| Inactive users get no new work | ✅ | `resolveAssignedUser` and the automation fallbacks; e2e `ownership-rules.e2e-spec.ts` |
 
 ## 2. Leads
 
@@ -23,7 +25,8 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 | Assign owner | ✅ | `ownerId` (admin only for others), `LeadForm` |
 | Search (name, email, phone, company name typed or linked), filter (status, source, priority, owner), sort, pagination on the server | ✅ | `api/leads/dto/list-leads.dto.ts`, `leads.service.ts` `buildWhere` (shared with the CSV export); e2e `crm-records.e2e-spec.ts` |
 | Status history of a lead | ✅ | `LeadStatusHistory` (create, every status change, Won conversion), `statusHistory` on `GET /leads/:id`, rows in the lead Activity tab; e2e `lead-status-history.e2e-spec.ts` |
-| Archive / restore (soft delete) | ✅ | `POST /leads/:id/archive`, `/restore`, `archivedAt` |
+| Archive / restore (soft delete) | ✅ | `POST /leads/:id/archive`, `/restore`, `archivedAt`; an archived lead is read-only, archiving it archives its open deals with the same timestamp and restore brings them back; e2e `archived-records.e2e-spec.ts` |
+| Reassigning a lead moves its open deals and their automatic tasks | ✅ | `leads.service.ts`; e2e `ownership-rules.e2e-spec.ts` |
 | Lead detail with related deals, tasks, activities | ✅ | `GET /leads/:id`, `web/app/(app)/leads/[id]/page.tsx` |
 
 ## 3. Contacts & companies
@@ -35,6 +38,7 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 | Search and pagination | ✅ | contacts: first/last/full name, email, phone, company name; companies: name, website, industry (`list-contacts.dto.ts`, `list-companies.dto.ts`, shared `buildWhere`) |
 | Record pickers are not limited to the first 100 rows | ✅ | `web/components/ui/SearchSelect.tsx` (async search combobox) in the deal, task, contact and lead forms |
 | Detail pages show related records | ✅ | `GET /companies/:id`, `GET /contacts/:id` (reps see only their own leads/deals) |
+| Archived companies and contacts | ✅ | stay editable and restorable, but cannot be linked to new records (re-sending an existing link is allowed); `api/common/utils/links.ts` |
 | Edit rule | ⚠️ | Shared directory: everyone reads, rep edits only what they created, admin edits all (`assertCanModify`). Interpretation of the brief, documented in the README. |
 
 ## 4. Deals
@@ -44,6 +48,7 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 | Deal with title, value, expected close date, linked to a lead (and company/contact) | ✅ | `api/deals/`, `DealFormModal` |
 | Pipeline stages New opportunity -> In discussion -> Proposal -> Negotiation -> Won / Lost | ✅ | `DealStage` enum, `deal-stage.rules.ts`, `web/components/crm/StageControl.tsx` |
 | Stage history | ✅ | `DealStageHistory`, written in the same transaction (`deals.service.ts` `changeStage`), shown on the deal page |
+| Concurrent stage changes | ✅ | the deal row is locked in the transaction (`FOR UPDATE`); same-stage move is a 200 no-op; archived deals are read-only; e2e `deal-stage-lock.e2e-spec.ts` |
 | Closed date handling | ✅ | `closedAt` set on Won/Lost, cleared on reopen (`deal-stage.rules.spec.ts`) |
 | Winning a deal converts its lead | ✅ | core rule in `deals.service.ts` (`convertLeadOnWin`), same transaction, independent of the automation rules; skipped for archived or already Converted leads; moving the deal back does not un-convert the lead; e2e `automation-rules.e2e-spec.ts` |
 | Money stored precisely, non-negative | ✅ | `Decimal(12,2)`, DB `CHECK (value >= 0)` |
@@ -54,7 +59,7 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 | Requirement | Status | Where |
 |---|---|---|
 | Follow-up tasks with due dates linked to lead/contact/deal | ✅ | `api/tasks/`, DB CHECK `task_has_parent` |
-| Upcoming and overdue views | ✅ | `view=upcoming|overdue|all` in `list-tasks.dto.ts`; tabs in `web/app/(app)/tasks/page.tsx` |
+| Upcoming and overdue views | ✅ | `view=upcoming|overdue|open|all` in `list-tasks.dto.ts`; tabs in `web/app/(app)/tasks/page.tsx` |
 | Complete / reopen tasks | ✅ | `PATCH /tasks/:id` sets/clears `completedAt` |
 | Assign tasks (admin to anyone, rep to self) | ✅ | `tasks.service.ts` |
 | Notes / calls / emails / meetings on leads and deals | ✅ | `api/activities/`, `web/components/crm/ActivityFeed.tsx` |
@@ -113,7 +118,7 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 | Requirement | Status | Where |
 |---|---|---|
 | REST API with layering (controller -> service -> data) | ✅ | one module per resource; no Prisma calls in controllers |
-| Input validation | ✅ | class-validator DTOs, global `ValidationPipe` (whitelist, forbidNonWhitelisted) in `api/setup.ts` |
+| Input validation | ✅ | class-validator DTOs, global `ValidationPipe` (whitelist, forbidNonWhitelisted) in `api/setup.ts`; strict dates (`@IsCrmDate`, `YYYY-MM-DD` or full ISO, 1900-2100) and `NoNulPipe` (NUL characters are a 400); linked records must agree (`api/common/utils/links.ts`); e2e `input-validation.e2e-spec.ts` |
 | Consistent error responses | ✅ | `common/filters/all-exceptions.filter.ts` |
 | Server-side filtering, sorting, pagination | ✅ | `common/dto/pagination.dto.ts` + whitelisted `sortBy` per resource |
 | Transactions for multi-step writes | ✅ | deal create/stage change, lead create/update + automation (`$transaction`) |
@@ -126,9 +131,9 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 
 | Requirement | Status | Where |
 |---|---|---|
-| Primary keys, foreign keys, constraints | ✅ | `schema.prisma`; UUID PKs; FKs `ON DELETE RESTRICT` (cascade only for stage history) |
+| Primary keys, foreign keys, constraints | ✅ | `schema.prisma`; UUID PKs; FKs `ON DELETE RESTRICT`; cascade only for history and notification rows (`DealStageHistory`, `LeadStatusHistory`, `Notification`), `SET NULL` for optional actor links |
 | Timestamps | ✅ | `createdAt`/`updatedAt` on all mutable tables; `archivedAt`, `closedAt`, `completedAt` |
-| Invalid relationships prevented | ✅ | FKs, DB CHECKs (`task_has_parent`, `activity_has_parent`, `deal_value_non_negative`), unique constraints, service-level checks (e.g. inactive assignee rejected) |
+| Invalid relationships prevented | ✅ | FKs, DB CHECKs (`task_has_parent`, `activity_has_parent`, `deal_value_non_negative`), unique constraints, service-level checks (inactive assignee rejected, contact must work at the linked company, a task's deal must belong to its lead) |
 | ERD | ✅ | `docs/ERD.md` (Mermaid) and `docs/erd.png` |
 | Indexes | ✅ | on filter/sort/FK lookup columns, listed in `docs/ERD.md` |
 | Seed data | ✅ | synthetic, `prisma/seed.ts` |
@@ -138,7 +143,7 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 | Requirement | Status | Where |
 |---|---|---|
 | Hashed passwords | ✅ | bcrypt cost 10 |
-| Secure sessions | ✅ | httpOnly, sameSite=lax cookie; `secure` flag in production; JWT secret from env |
+| Secure sessions | ✅ | httpOnly, sameSite=lax cookie; `secure` flag in production; JWT secret from env, and the API refuses to start with the placeholder or a secret shorter than 24 characters (`assertValidJwtSecret`); a password reset or change ends older tokens |
 | Authorization on every endpoint | ✅ | global `JwtAuthGuard` + `RolesGuard` (`app.module.ts`); only login/logout are `@Public()` |
 | Ownership enforcement / no data leaks | ✅ | services, 404 for foreign records |
 | No secrets in repo | ✅ | `.env*` git-ignored; examples contain placeholders only |
@@ -151,14 +156,14 @@ Maps every requirement of the project brief to where it is implemented. Legend: 
 
 | Requirement | Status | Where |
 |---|---|---|
-| Unit tests | ✅ | `npm test`: 19 suites, 229 tests (`api/**/*.spec.ts`) |
-| Integration / e2e tests against a real DB | ✅ | `npm run test:e2e`: 12 suites, 210 tests (`apps/api/test/`) |
+| Unit tests | ✅ | `npm test`: 25 suites, 333 tests (`api/**/*.spec.ts`) |
+| Integration / e2e tests against a real DB | ✅ | `npm run test:e2e`: 20 suites, 339 tests (`apps/api/test/`) |
 | Auth, validation, ownership, business rules covered | ✅ | see README "Testing" |
 | AI tested with a mock provider, including failures | ✅ | timeout, provider error, invalid output, no PII |
 | Automation idempotency tested (incl. concurrency) | ✅ | `ai-automation.e2e-spec.ts`, `automation-rules.e2e-spec.ts`, `automation.service.spec.ts` |
 | Safe test DB | ✅ | `crm_test` guard in `test/global-setup.ts` |
 | Instructions to run tests | ✅ | README "Testing" |
-| Frontend automated tests | ✅ | `npm run test:browser`: 7 Playwright tests for the main journey (`apps/web/e2e/`: `auth`, `lead-to-won`, `ownership`, `ai-summary`) on the `crm_browser` database with a fake AI server; the rest of the UI is checked manually (demo script), type-checked, linted and built |
+| Frontend automated tests | ✅ | `npm run test:browser`: 13 Playwright tests plus setup in 7 specs (`apps/web/e2e/`: `auth`, `lead-to-won`, `search-select`, `ownership`, `ai-summary`, `passwords`, `format-money`) on the `crm_browser` database with a fake AI server; the rest of the UI is checked manually (demo script), type-checked, linted and built |
 
 ## Submission
 

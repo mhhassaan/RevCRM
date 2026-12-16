@@ -25,7 +25,7 @@ The two HTML documents are self-contained. GitHub shows them as source, so downl
 
 | Area | What it does |
 |---|---|
-| Users and roles | Cookie login. Admins create users, edit names and roles, and activate or deactivate accounts; changes apply on the next request. |
+| Users and roles | Cookie login. Admins create users, edit names and roles, and activate or deactivate accounts; changes apply on the next request. Admins reset passwords and everyone can change their own; a reset signs that user out everywhere. |
 | Leads | Search, filter, sort and paginate. Detail page with deals, tasks, and an activity feed that includes status changes. Reps see only their own leads. |
 | Companies and contacts | A shared directory. Reps edit only the records they created. |
 | Deals | Six-stage pipeline with stage history and close dates, plus a Kanban board you can drag cards on (mouse or keyboard). |
@@ -71,6 +71,8 @@ cp apps/api/.env.test.example apps/api/.env.test
 cp apps/web/.env.example apps/web/.env.local
 ```
 
+Then set `JWT_SECRET` in `apps/api/.env` to a fresh value, made with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. The API will not start with the placeholder or a secret shorter than 24 characters.
+
 **3. Create the databases** (`crm_test` and `crm_browser` are only needed for the tests)
 
 ```bash
@@ -107,7 +109,7 @@ Open http://localhost:3000. The API is at http://localhost:4000/api and Swagger 
 | Variable | Default | Purpose |
 |---|---|---|
 | `DATABASE_URL` | required | PostgreSQL connection string |
-| `JWT_SECRET` | required | Long random string used to sign logins |
+| `JWT_SECRET` | required | Random string used to sign logins, at least 24 characters. The API refuses to start with the `.env.example` placeholder. |
 | `JWT_EXPIRES_IN` | `8h` | Session length |
 | `PORT` | `4000` | API port |
 | `WEB_ORIGIN` | `http://localhost:3000` | Origin allowed by CORS |
@@ -154,9 +156,9 @@ The seed contains 6 companies, 12 contacts, 30 leads, 14 deals across every stag
 
 | Command | Tests | Needs |
 |---|---|---|
-| `npm test` | 233 unit tests (19 suites) | nothing |
-| `npm run test:e2e` | 227 end-to-end tests (14 suites) | PostgreSQL, `crm_test` |
-| `npm run test:browser` | 10 Playwright tests (5 specs) | PostgreSQL, `crm_browser`, Chromium |
+| `npm test` | 333 unit tests (25 suites) | nothing |
+| `npm run test:e2e` | 339 end-to-end tests (20 suites) | PostgreSQL, `crm_test` |
+| `npm run test:browser` | 13 Playwright tests (7 specs) | PostgreSQL, `crm_browser`, Chromium |
 
 The e2e and browser suites reset their own database and refuse to run against any other. `test:browser` rebuilds the web app for its test ports, so run `npm run build` again afterwards. No test calls the real DeepSeek API; a fake server stands in for it. [docs/TESTING.md](docs/TESTING.md) lists what every suite covers.
 
@@ -166,8 +168,8 @@ Swagger UI is at http://localhost:4000/api/docs, and a static copy of the spec i
 
 | Group | Endpoints (prefix `/api`) |
 |---|---|
-| auth | `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` |
-| users (admin) | `GET/POST /users`, `PATCH /users/:id`, `PATCH /users/:id/status`, `GET /users/options` (any user) |
+| auth | `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `POST /auth/change-password` |
+| users (admin) | `GET/POST /users`, `PATCH /users/:id`, `PATCH /users/:id/status`, `PATCH /users/:id/password`, `GET /users/options` (any user) |
 | leads, companies, contacts | `GET/POST /{resource}`, `GET /{resource}/export`, `POST /{resource}/import`, `GET/PATCH /{resource}/:id`, `POST /{resource}/:id/archive`, `/restore` |
 | deals | `GET/POST /deals`, `GET /deals/board`, `GET /deals/export`, `GET/PATCH /deals/:id`, `PATCH /deals/:id/stage`, `POST /deals/:id/archive`, `/restore` |
 | tasks, activities | `GET/POST /tasks`, `GET /tasks/export`, `PATCH /tasks/:id`, `GET/POST /activities` |
@@ -187,9 +189,9 @@ Lists return `{ data, meta: { page, pageSize, total, totalPages } }`. Every erro
 These are the key decisions. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains each one.
 
 - **Layering:** one NestJS module per area. Controllers handle HTTP, services hold the rules, and only services touch Prisma.
-- **Auth:** a JWT in an httpOnly cookie, behind a same-origin Next.js proxy. The user is reloaded on every request, so deactivation and role changes apply at once.
-- **Ownership:** enforced in the services. A rep asking for another rep's record gets 404, not 403, so the API never reveals that it exists.
-- **Archive, not delete:** records get an `archivedAt` and can be restored. Foreign keys are `RESTRICT`.
+- **Auth:** a JWT in an httpOnly cookie, behind a same-origin Next.js proxy. The user is reloaded on every request, so deactivation, role changes and password resets apply at once.
+- **Ownership:** enforced in the services. A rep asking for another rep's record gets 404, not 403, so the API never reveals that it exists. Reassigning a lead moves its open deals and automatic tasks to the new owner.
+- **Archive, not delete:** records get an `archivedAt` and can be restored. Archived leads and deals are read-only, and archiving a lead archives its open deals with it. Foreign keys are `RESTRICT`, except history and notification rows, which cascade from their record.
 - **History in the same transaction:** deal stage changes and lead status changes write their history rows in the same transaction as the change.
 - **Automation:** rules are code; their on/off switch and due days are stored. A unique `(rule, entityId)` row with `ON CONFLICT DO NOTHING` makes each rule fire once, even under concurrent requests.
 - **AI:** the key stays on the server, and email and phone are never sent to the model. Errors map to 503 (no key), 504 (timeout) and 502 (bad output).
@@ -227,5 +229,6 @@ RevCRM/
 | e2e refuses to run | `apps/api/.env.test` must exist, and its `DATABASE_URL` must contain `crm_test`. |
 | Login works in Swagger but not in the browser | Use http://localhost:3000, not the API port. |
 | "AI assistant is not configured" | Set `DEEPSEEK_API_KEY` and restart the API. |
+| `JWT_SECRET is still the placeholder` (or `too short`, `not set`) at startup | Put a real secret in `apps/api/.env`: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. |
 | `Invalid APP_TIMEZONE` at startup | Use an IANA name such as `Asia/Karachi`, not `PKT`. |
 | Prisma `prepared statement` errors on Neon | Add `&pgbouncer=true`, or use the direct host. |

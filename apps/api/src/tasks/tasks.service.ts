@@ -5,6 +5,8 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { pageArgs, paginated } from '../common/dto/pagination.dto';
 import { ownerScope } from '../common/utils/ownership';
+import { assertNotArchived } from '../common/utils/archived';
+import { NOT_ON_ARCHIVED_RECORD } from '../common/utils/task-scope';
 import { resolveAssignedUser } from '../common/utils/assignment';
 import { LeadsService } from '../leads/leads.service';
 import { DealsService } from '../deals/deals.service';
@@ -74,9 +76,11 @@ export class TasksService {
       ...(q.leadId && { leadId: q.leadId }),
       ...(q.dealId && { dealId: q.dealId }),
       ...(q.contactId && { contactId: q.contactId }),
-      // The view wins over `status`: upcoming/overdue only make sense for open tasks
-      ...(q.view === 'upcoming' ? { status: TaskStatus.PENDING, dueDate: { gte: now } }
-        : q.view === 'overdue' ? { status: TaskStatus.PENDING, dueDate: { lt: now } }
+      // The view wins over `status`: upcoming/overdue/open only make sense for pending tasks, and
+      // leave out tasks on archived leads and deals (All and the status filters still show them)
+      ...(q.view === 'upcoming' ? { status: TaskStatus.PENDING, dueDate: { gte: now }, ...NOT_ON_ARCHIVED_RECORD }
+        : q.view === 'overdue' ? { status: TaskStatus.PENDING, dueDate: { lt: now }, ...NOT_ON_ARCHIVED_RECORD }
+        : q.view === 'open' ? { status: TaskStatus.PENDING, ...NOT_ON_ARCHIVED_RECORD }
         : q.status && { status: q.status }),
     };
   }
@@ -117,12 +121,18 @@ export class TasksService {
       throw new BadRequestException('A task must be linked to a lead, a deal or a contact');
     }
     // Linked lead / deal must be visible to the user (others' records => 404)
-    const [, , contact] = await Promise.all([
+    const [lead, deal, contact] = await Promise.all([
       dto.leadId ? this.leads.findAccessibleOrThrow(dto.leadId, user) : null,
       dto.dealId ? this.deals.findAccessibleOrThrow(dto.dealId, user) : null,
       dto.contactId ? this.prisma.contact.findUnique({ where: { id: dto.contactId } }) : true,
     ]);
     if (!contact) throw new BadRequestException('Contact not found');
+    // A task linked to both a lead and a deal must point at a deal of that lead
+    if (lead && deal && deal.leadId !== lead.id) throw new BadRequestException('The deal does not belong to that lead.');
+    // Archived records are read-only: no new work on them until they are restored
+    assertNotArchived(lead, 'lead');
+    assertNotArchived(deal, 'deal');
+    if (contact !== true) assertNotArchived(contact, 'contact');
     const assigneeId = await resolveAssignedUser(this.prisma, dto.assigneeId, user, undefined, 'task');
 
     const task = await this.prisma.$transaction(async (tx) => {

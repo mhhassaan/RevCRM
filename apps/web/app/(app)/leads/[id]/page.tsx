@@ -143,22 +143,30 @@ function LeadDetailView({ id }: { id: string }) {
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            <Menu
-              side="bottom"
-              align="right"
-              items={statusItems}
-              trigger={
-                <button type="button" aria-label={`Status: ${STATUS_LABEL[l.status]}. Change`} className="press inline-flex h-7 items-center gap-[7px] rounded-md border border-slate-200 bg-white px-[9px] font-medium hover:bg-slate-100">
-                  <Dot color={STATUS_COLOR[l.status]} />{STATUS_LABEL[l.status]}<Icon icon={faChevronDown} className="text-[10px] text-slate-500" />
-                </button>
-              }
-            />
-            <Button variant="secondary" onClick={() => setEditing(true)}>Edit</Button>
+            {archived ? (
+              <span className="inline-flex h-7 items-center gap-[7px] rounded-md border border-slate-200 bg-slate-50 px-[9px] font-medium text-slate-700">
+                <Dot color={STATUS_COLOR[l.status]} />{STATUS_LABEL[l.status]}
+              </span>
+            ) : (
+              <Menu
+                side="bottom"
+                align="right"
+                items={statusItems}
+                trigger={
+                  <button type="button" aria-label={`Status: ${STATUS_LABEL[l.status]}. Change`} className="press inline-flex h-7 items-center gap-[7px] rounded-md border border-slate-200 bg-white px-[9px] font-medium hover:bg-slate-100">
+                    <Dot color={STATUS_COLOR[l.status]} />{STATUS_LABEL[l.status]}<Icon icon={faChevronDown} className="text-[10px] text-slate-500" />
+                  </button>
+                }
+              />
+            )}
+            {!archived && <Button variant="secondary" onClick={() => setEditing(true)}>Edit</Button>}
             {archived
               ? <Button variant="secondary" disabled={busy} onClick={() => void archive(true)}>Restore</Button>
               : <Button variant="secondary" onClick={() => setConfirming(true)}>Archive</Button>}
           </div>
         </div>
+
+        {archived && <div className="mt-3"><Alert tone="info">This lead is archived. Restore it to make changes.</Alert></div>}
 
         <Facts cols={4}>
           <Fact label="Owner">{l.owner?.name ?? "Unassigned"}</Fact>
@@ -200,14 +208,14 @@ function LeadDetailView({ id }: { id: string }) {
             { value: "deals", label: "Deals", count: l.deals.length },
           ]}
           actions={
-            tab === "tasks" ? <Button size="sm" variant="secondary" icon={faPlus} onClick={() => setAddTask(true)}>Add task</Button>
+            tab === "tasks" ? (!archived && <Button size="sm" variant="secondary" icon={faPlus} onClick={() => setAddTask(true)}>Add task</Button>)
             : tab === "deals" ? (!archived && <Button size="sm" variant="secondary" icon={faPlus} onClick={() => setAddDeal(true)}>New deal</Button>)
             : <span className="flex items-center gap-1 text-[11.5px] text-slate-400"><Kbd>1</Kbd><Kbd>2</Kbd><Kbd>3</Kbd> switch tab</span>
           }
         />
         <div role="tabpanel">
-          {tab === "activity" && <ActivityFeed bare activities={l.activities} statusChanges={l.statusHistory} parent={{ leadId: l.id }} onAdded={changed} />}
-          {tab === "tasks" && <div className="mt-2"><TasksCard bare tasks={l.tasks} link={{ leadId: l.id }} onChanged={changed} addOpen={addTask} onAddOpenChange={setAddTask} /></div>}
+          {tab === "activity" && <ActivityFeed bare activities={l.activities} statusChanges={l.statusHistory} parent={{ leadId: l.id }} onAdded={changed} readOnly={archived} />}
+          {tab === "tasks" && <div className="mt-2"><TasksCard bare tasks={l.tasks} link={{ leadId: l.id }} onChanged={changed} addOpen={addTask} onAddOpenChange={setAddTask} canAdd={!archived} /></div>}
           {tab === "deals" && <div className="mt-2"><DealsCard bare deals={l.deals} leadId={l.id} canCreate={!archived} onChanged={changed} addOpen={addDeal} onAddOpenChange={setAddDeal} /></div>}
         </div>
       </div>

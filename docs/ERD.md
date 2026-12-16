@@ -46,6 +46,7 @@ erDiagram
         string passwordHash "bcrypt"
         Role role "default SALES_REP"
         boolean isActive "default true"
+        datetime passwordChangedAt "nullable, older tokens rejected"
         datetime createdAt
         datetime updatedAt
     }
@@ -81,8 +82,8 @@ erDiagram
         string email "nullable, indexed"
         string phone "nullable"
         string companyName "nullable, free text"
-        uuid companyId FK "nullable"
-        uuid contactId FK "nullable"
+        uuid companyId FK "nullable, indexed"
+        uuid contactId FK "nullable, indexed"
         LeadSource source "default OTHER, indexed"
         LeadStatus status "default NEW, indexed"
         Priority priority "default MEDIUM"
@@ -100,8 +101,8 @@ erDiagram
         datetime expectedCloseDate "nullable"
         DealStage stage "default NEW_OPPORTUNITY, indexed"
         uuid leadId FK "required, indexed"
-        uuid companyId FK "nullable"
-        uuid contactId FK "nullable"
+        uuid companyId FK "nullable, indexed"
+        uuid contactId FK "nullable, indexed"
         uuid ownerId FK "indexed"
         datetime closedAt "nullable, indexed"
         datetime archivedAt "nullable, soft delete"
@@ -137,9 +138,9 @@ erDiagram
         uuid assigneeId FK
         uuid createdById FK "nullable (null = automation)"
         TaskSource source "default MANUAL"
-        uuid leadId FK "nullable"
-        uuid contactId FK "nullable"
-        uuid dealId FK "nullable"
+        uuid leadId FK "nullable, indexed"
+        uuid contactId FK "nullable, indexed"
+        uuid dealId FK "nullable, indexed"
         datetime createdAt
         datetime updatedAt
     }
@@ -200,7 +201,7 @@ If your Markdown viewer does not render Mermaid, here is the same diagram as an 
 
 | Entity | Purpose | Notable constraints |
 |---|---|---|
-| **User** | A person who can sign in (admin or sales rep). Never deleted, only deactivated (`isActive = false`). | `email` unique and stored lower-cased; `passwordHash` is a bcrypt hash; role defaults to `SALES_REP`. |
+| **User** | A person who can sign in (admin or sales rep). Never deleted, only deactivated (`isActive = false`). | `email` unique and stored lower-cased; `passwordHash` is a bcrypt hash; `passwordChangedAt` (nullable) makes tokens issued before a password change invalid; role defaults to `SALES_REP`. |
 | **Company** | Account/organisation in the shared directory. | `createdById` required (drives the "creator or admin may edit" rule); soft-deleted through `archivedAt`; index on `name`. |
 | **Contact** | A person at a company, in the shared directory. | Optional `companyId`; `createdById` required; soft delete; indexes on `email`, `lastName`, `companyId`. |
 | **Lead** | A potential customer. Core of the pipeline. | `status` / `source` / `priority` enums with defaults; `ownerId` optional (unassigned allowed); optional links to company and contact plus a free-text `companyName` as captured; soft delete; indexes on `status`, `source`, `ownerId`, `email`, `name`. |
@@ -234,11 +235,11 @@ If your Markdown viewer does not render Mermaid, here is the same diagram as an 
 | User | unique `email` | login lookup, no duplicate accounts |
 | Company | `name` | directory search / sort |
 | Contact | `email`, `lastName`, `companyId` | search, sort, "contacts of a company" |
-| Lead | `status`, `source`, `ownerId`, `email`, `name` | filters, owner scoping for reps, search |
-| Deal | `stage`, `ownerId`, `leadId`, `closedAt` | pipeline filters, owner scoping, deals of a lead, won-in-range dashboard metrics |
+| Lead | `status`, `source`, `ownerId`, `email`, `name`, `companyId`, `contactId` | filters, owner scoping for reps, search, leads of a company or contact |
+| Deal | `stage`, `ownerId`, `leadId`, `closedAt`, `companyId`, `contactId` | pipeline filters, owner scoping, deals of a lead, company or contact, won-in-range dashboard metrics |
 | DealStageHistory | `dealId` | timeline of a deal |
 | LeadStatusHistory | `(leadId, changedAt)` | status timeline of a lead, newest first |
-| Task | `(assigneeId, status, dueDate)` | "my pending tasks by due date", overdue counts |
+| Task | `(assigneeId, status, dueDate)`, `leadId`, `dealId`, `contactId` | "my pending tasks by due date", overdue counts, tasks of a lead, deal or contact |
 | Activity | `leadId`, `dealId` | feed of a lead / deal |
 | AutomationRun | unique `(rule, entityId)` | idempotency guard |
 | Notification | `(userId, readAt, createdAt desc)` | unread count and newest-first list for the bell |
@@ -275,4 +276,6 @@ The exceptions are `DealStageHistory.dealId` and `LeadStatusHistory.leadId`, whi
 - `20261215163615_notifications`: the `Notification` table and `NotificationType` enum.
 - `20261215191702_automation_rules`: the `AutomationRule` table, its CHECK and the four default rows.
 - `20261216092917_lead_status_history`: the `LeadStatusHistory` table (existing leads get no back-filled rows; history starts from the migration).
+- `20261216123506_user_password_changed_at`: `User.passwordChangedAt`; tokens issued before it are rejected, so a password reset ends existing sessions.
+- `20261216123712_foreign_key_indexes`: indexes on the company, contact, lead and deal links of `Lead`, `Deal` and `Task`.
 - Seed: `apps/api/prisma/seed.ts` (`npm run db:seed`) loads synthetic data: 3 users, companies, contacts, leads in every status, deals in every stage with history, tasks (some overdue), and activities.

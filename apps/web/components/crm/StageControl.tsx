@@ -15,13 +15,15 @@ interface Props {
   title?: string;
   stage: DealStage;
   onChanged: () => void;
+  /** Archived deals: show the stage but offer no way to change it. */
+  readOnly?: boolean;
 }
 
 /**
  * Stage dropdown: pick a stage to move the deal (PATCH /deals/:id/stage, which writes the history row).
  * Won and Lost ask for confirmation first, with an optional note that becomes an activity.
  */
-export function StageControl({ dealId, title, stage, onChanged }: Props) {
+export function StageControl({ dealId, title, stage, onChanged, readOnly }: Props) {
   const toast = useToast();
   const [target, setTarget] = useState<DealStage | null>(null);
   const [note, setNote] = useState("");
@@ -46,6 +48,14 @@ export function StageControl({ dealId, title, stage, onChanged }: Props) {
       setBusy(false);
       close();
     }
+  }
+
+  if (readOnly) {
+    return (
+      <span className="inline-flex h-7 items-center gap-[7px] rounded-md border border-slate-200 bg-slate-50 px-[9px] font-medium text-slate-700">
+        <Dot color={STAGE_COLOR[stage]} />{STAGE_LABEL[stage]}
+      </span>
+    );
   }
 
   return (

@@ -3,8 +3,9 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { pageArgs, paginated } from '../common/dto/pagination.dto';
-import { assertCanModify, ownerScope } from '../common/utils/ownership';
+import { assertCanModify, canAccessOwned, ownerScope } from '../common/utils/ownership';
 import { withNumericValue } from '../common/utils/decimal';
+import { assertNotArchived } from '../common/utils/archived';
 import { capRows, CsvExport, EXPORT_FETCH_ROWS, isoDate } from '../common/utils/csv-export';
 import { CsvColumn, toCsv } from '../common/utils/csv';
 import {
@@ -187,11 +188,16 @@ export class ContactsService {
     } catch {
       canEdit = false;
     }
-    return { ...contact, deals: contact.deals.map(withNumericValue), canEdit };
+    return {
+      ...contact,
+      deals: contact.deals.map(withNumericValue),
+      tasks: contact.tasks.map((t) => ({ ...t, canUpdate: canAccessOwned(user, t.assigneeId) })),
+      canEdit,
+    };
   }
 
   async create(dto: CreateContactDto, user: AuthUser) {
-    await this.assertCompanyExists(dto.companyId);
+    await this.assertCompanyUsable(dto.companyId, null);
     return this.prisma.contact.create({
       data: { ...dto, createdById: user.id },
       include: { company: { select: { id: true, name: true } } },
@@ -199,8 +205,8 @@ export class ContactsService {
   }
 
   async update(id: string, dto: UpdateContactDto, user: AuthUser) {
-    await this.findEditableOrThrow(id, user);
-    await this.assertCompanyExists(dto.companyId);
+    const existing = await this.findEditableOrThrow(id, user);
+    await this.assertCompanyUsable(dto.companyId, existing.companyId);
     return this.prisma.contact.update({
       where: { id },
       data: dto,
@@ -220,9 +226,11 @@ export class ContactsService {
     return contact;
   }
 
-  private async assertCompanyExists(companyId?: string | null) {
+  /** The company must exist and not be archived (unless it is the one the contact already has). */
+  private async assertCompanyUsable(companyId: string | null | undefined, currentCompanyId: string | null) {
     if (!companyId) return;
-    const company = await this.prisma.company.findUnique({ where: { id: companyId } });
+    const company = await this.prisma.company.findUnique({ where: { id: companyId }, select: { archivedAt: true } });
     if (!company) throw new BadRequestException('Company not found');
+    if (companyId !== currentCompanyId) assertNotArchived(company, 'company');
   }
 }

@@ -22,6 +22,15 @@ export function shouldNotify(recipientId: string | null | undefined, actorId: st
   return !!recipientId && recipientId !== actorId;
 }
 
+/** "Includes 2 open deals and 1 open task." (undefined when nothing moved) */
+export function movedWorkText({ deals = 0, tasks = 0 }: { deals?: number; tasks?: number }): string | undefined {
+  const parts = [
+    deals > 0 && `${deals} open ${deals === 1 ? 'deal' : 'deals'}`,
+    tasks > 0 && `${tasks} open ${tasks === 1 ? 'task' : 'tasks'}`,
+  ].filter(Boolean);
+  return parts.length ? `Includes ${parts.join(' and ')}.` : undefined;
+}
+
 const include = { actor: { select: { id: true, name: true } } } satisfies Prisma.NotificationInclude;
 
 /**
@@ -46,12 +55,17 @@ export class NotificationsService {
     return true;
   }
 
-  /** `movedTasks` = open automatic tasks that moved to the new owner together with the lead. */
-  leadAssigned(tx: Prisma.TransactionClient, lead: { id: string; name: string; ownerId: string | null }, actorId: string, movedTasks = 0) {
+  /** `moved` = the open deals and open automatic tasks that moved to the new owner together with the lead. */
+  leadAssigned(
+    tx: Prisma.TransactionClient,
+    lead: { id: string; name: string; ownerId: string | null },
+    actorId: string,
+    moved: { deals?: number; tasks?: number } = {},
+  ) {
     return this.notify(tx, {
       recipientId: lead.ownerId, actorId, type: NotificationType.LEAD_ASSIGNED,
       title: `Lead assigned to you: ${lead.name}`,
-      body: movedTasks > 0 ? `Includes ${movedTasks} open ${movedTasks === 1 ? 'task' : 'tasks'}.` : undefined,
+      body: movedWorkText(moved),
       leadId: lead.id,
     });
   }
