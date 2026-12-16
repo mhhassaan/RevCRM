@@ -72,6 +72,22 @@ export class UsersService {
     return this.prisma.user.update({ where: { id }, data: dto, select: publicUserSelect });
   }
 
+  /**
+   * Admin sets a new password for someone else (for a forgotten one). Their existing sessions end:
+   * passwordChangedAt makes every token issued before now invalid. Your own password goes through
+   * POST /auth/change-password, which asks for the current one and keeps your session.
+   */
+  async resetPassword(id: string, password: string, actingUserId: string) {
+    if (id === actingUserId) throw new BadRequestException('Use Change password for your own account');
+    const target = await this.prisma.user.findUnique({ where: { id }, select: { id: true } });
+    if (!target) throw new NotFoundException('User not found');
+    return this.prisma.user.update({
+      where: { id },
+      data: { passwordHash: await bcrypt.hash(password, 10), passwordChangedAt: new Date() },
+      select: publicUserSelect,
+    });
+  }
+
   async setStatus(id: string, isActive: boolean, actingUserId: string) {
     if (id === actingUserId && !isActive) throw new BadRequestException('You cannot deactivate your own account');
     return this.prisma.user.update({ where: { id }, data: { isActive }, select: publicUserSelect });

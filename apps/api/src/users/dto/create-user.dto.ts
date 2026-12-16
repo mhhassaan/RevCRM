@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsEmail, IsNotEmpty, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsString, MaxLength } from 'class-validator';
+import { IsPassword, PASSWORD_MIN_LENGTH } from '../../common/validators/password';
 
 export class CreateUserDto {
   @ApiProperty({ example: 'new.rep@crm.local' })
@@ -12,8 +13,8 @@ export class CreateUserDto {
   @IsString() @IsNotEmpty() @MaxLength(100)
   name: string;
 
-  @ApiProperty({ minLength: 8, example: 'Sales123!' })
-  @IsString() @MinLength(8) @MaxLength(72) // bcrypt only uses the first 72 bytes
+  @ApiProperty({ minLength: PASSWORD_MIN_LENGTH, maxLength: 72, example: 'Sales123!' })
+  @IsPassword()
   password: string;
 }
 // Role is not accepted here: admins create SALES_REP users only (role can be changed via update).

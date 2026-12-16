@@ -31,6 +31,7 @@ function Users() {
   const [showCreate, setShowCreate] = useState(false);
   const [target, setTarget] = useState<User | null>(null); // user pending activate / deactivate confirmation
   const [editing, setEditing] = useState<User | null>(null);
+  const [resetting, setResetting] = useState<User | null>(null);
   const [busy, setBusy] = useState(false);
   useOnNewParam(() => setShowCreate(true));
 
@@ -105,6 +106,7 @@ function Users() {
                 <Td className="text-right">
                   <span className="inline-flex justify-end gap-1.5">
                     <Button size="sm" variant="secondary" onClick={() => setEditing(u)}>Edit</Button>
+                    {self ? null : <Button size="sm" variant="secondary" aria-label={`Reset password for ${u.name}`} onClick={() => setResetting(u)}>Reset password</Button>}
                     {self ? <Tooltip content="You cannot deactivate your own account">{button}</Tooltip> : button}
                   </span>
                 </Td>
@@ -126,6 +128,11 @@ function Users() {
         isSelf={editing?.id === me.id}
         onClose={() => setEditing(null)}
         onSaved={(name) => { setEditing(null); load(); toast(`Saved ${name}`); }}
+      />
+      <ResetPasswordModal
+        user={resetting}
+        onClose={() => setResetting(null)}
+        onDone={(name) => { setResetting(null); toast(`Password reset for ${name}. They were signed out.`); }}
       />
       <ConfirmDialog
         open={!!target}
@@ -227,6 +234,46 @@ function EditUserForm({ user, isSelf, onClose, onSaved }: { user: User; isSelf: 
       <div className="flex justify-end gap-2 pt-2">
         <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
         <Button type="submit" disabled={saving || !name.trim()}>{saving ? "Saving..." : "Save"}</Button>
+      </div>
+    </form>
+  );
+}
+
+function ResetPasswordModal({ user, onClose, onDone }: { user: User | null; onClose: () => void; onDone: (name: string) => void }) {
+  return (
+    <Modal open={!!user} title="Reset password" onClose={onClose}>
+      {user && <ResetPasswordForm key={user.id} user={user} onClose={onClose} onDone={onDone} />}
+    </Modal>
+  );
+}
+
+function ResetPasswordForm({ user, onClose, onDone }: { user: User; onClose: () => void; onDone: (name: string) => void }) {
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      await api(`/users/${user.id}/password`, { method: "PATCH", body: { password } });
+      onDone(user.name);
+    } catch (err) {
+      setError(errText(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-2.5">
+      <p className="text-slate-500">Set a new password for {user.name} ({user.email}). Any session they have open is signed out.</p>
+      <Input label="New password" type="password" required minLength={8} maxLength={72} autoComplete="new-password" hint="At least 8 characters. Tell them the new password yourself." value={password} onChange={(e) => setPassword(e.target.value)} />
+      {error && <Alert>{error}</Alert>}
+      <div className="flex justify-end gap-2 pt-2">
+        <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+        <Button type="submit" disabled={saving}>{saving ? "Saving..." : "Reset password"}</Button>
       </div>
     </form>
   );

@@ -58,4 +58,23 @@ describe('UsersService', () => {
     expect(data.passwordHash).not.toBe('Password1');
     expect(data.passwordHash).toMatch(/^\$2[aby]\$/);
   });
+
+  describe('resetPassword', () => {
+    it('hashes the new password, records the change time and returns no hash', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'x' });
+      prisma.user.update.mockResolvedValue({ id: 'x' });
+      await service.resetPassword('x', 'Brand-new-1', 'admin');
+      const { data, select } = prisma.user.update.mock.calls[0][0];
+      expect(data.passwordHash).toMatch(/^\$2[aby]\$/);
+      expect(data.passwordChangedAt).toBeInstanceOf(Date);
+      expect(select.passwordHash).toBeUndefined();
+    });
+
+    it('400 for your own account (use Change password), 404 for an unknown user', async () => {
+      await expect(service.resetPassword('me', 'Brand-new-1', 'me')).rejects.toBeInstanceOf(BadRequestException);
+      prisma.user.findUnique.mockResolvedValue(null);
+      await expect(service.resetPassword('nope', 'Brand-new-1', 'me')).rejects.toBeInstanceOf(NotFoundException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+  });
 });
