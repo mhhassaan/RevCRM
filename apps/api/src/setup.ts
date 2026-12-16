@@ -7,6 +7,7 @@ import { json, NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 import { assertValidAppTimeZone, timeZoneMiddleware } from './common/utils/timezone';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { NoNulPipe } from './common/pipes/no-nul.pipe';
 
 /** App-wide setup shared by main.ts and the e2e tests so both behave identically. */
 export function configureApp(app: INestApplication) {
@@ -32,7 +33,8 @@ export function configureApp(app: INestApplication) {
   app.use(['/api/leads/import', '/api/contacts/import', '/api/companies/import'], (req: Request, res: Response, next: NextFunction) => importJson(req, res, next));
   app.use(cookieParser());
   app.enableCors({ origin: config.get('WEB_ORIGIN') ?? 'http://localhost:3000', credentials: true });
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
+  // NoNulPipe first: Postgres rejects NUL characters, so they must be a 400 before anything reaches Prisma
+  app.useGlobalPipes(new NoNulPipe(), new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
   app.useGlobalFilters(new AllExceptionsFilter());
 }
 
