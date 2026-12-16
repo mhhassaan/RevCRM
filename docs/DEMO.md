@@ -1,6 +1,6 @@
 # RevCRM demo script (5 to 8 minutes)
 
-Goal: a tight walkthrough for a screen recording. Every step below was clicked through in the running app. Speak the *talking points* only where they fit; the demo works without them.
+Goal: a tight walkthrough for a screen recording. Every step matches the current UI. Speak the *talking points* only where they fit; the demo works without them.
 
 **Before you start**
 
