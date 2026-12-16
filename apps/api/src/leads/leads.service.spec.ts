@@ -12,6 +12,7 @@ describe('LeadsService business rules', () => {
 
   beforeEach(() => {
     prisma = {
+      leadStatusHistory: { create: jest.fn() },
       lead: { create: jest.fn().mockResolvedValue({ id: 'l1' }), update: jest.fn().mockResolvedValue({ id: 'l1' }), findFirst: jest.fn() },
       user: { findUnique: jest.fn() },
       company: { findUnique: jest.fn() },
@@ -78,6 +79,20 @@ describe('LeadsService business rules', () => {
     await service.update('l1', { ownerId: 'u9' }, admin);
     expect(notifications.leadAssigned).toHaveBeenCalledTimes(1);
     expect(notifications.leadAssigned.mock.calls[0][2]).toBe('admin-1');
+  });
+
+  it('records a history row on create and only on a real status change', async () => {
+    prisma.lead.create.mockResolvedValue({ id: 'l1', status: 'NEW' });
+    await service.create({ name: 'A' }, rep);
+    expect(prisma.leadStatusHistory.create).toHaveBeenLastCalledWith({ data: { leadId: 'l1', fromStatus: null, toStatus: 'NEW', changedById: 'rep-1' } });
+
+    prisma.leadStatusHistory.create.mockClear();
+    prisma.lead.findFirst.mockResolvedValue({ id: 'l1', ownerId: 'rep-1', status: 'NEW' });
+    prisma.lead.update.mockResolvedValue({ id: 'l1', ownerId: 'rep-1', status: 'NEW' });
+    await service.update('l1', { status: 'NEW' as any }, rep);
+    expect(prisma.leadStatusHistory.create).not.toHaveBeenCalled();
+    await service.update('l1', { status: 'CONTACTED' as any }, rep);
+    expect(prisma.leadStatusHistory.create).toHaveBeenCalledWith({ data: { leadId: 'l1', fromStatus: 'NEW', toStatus: 'CONTACTED', changedById: 'rep-1' } });
   });
 
   it('findAccessibleOrThrow scopes reps to their own leads and returns 404 otherwise', async () => {

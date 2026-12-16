@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { ActivityType, DealStage, Prisma, Role } from '@prisma/client';
+import { ActivityType, DealStage, LeadStatus, Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AutomationService } from '../automation/automation.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -9,6 +9,7 @@ import { ownerScope } from '../common/utils/ownership';
 import { withNumericValue } from '../common/utils/decimal';
 import { resolveAssignedUser } from '../common/utils/assignment';
 import { LeadsService } from '../leads/leads.service';
+import { recordLeadStatus } from '../leads/lead-status-history';
 import {
   assembleBoard, BOARD_CLOSED_LIMIT, BOARD_CLOSED_STAGES, BOARD_OPEN_LIMIT, BOARD_OPEN_STAGES, BOARD_STAGES,
   BoardCard, closedSince,
@@ -217,6 +218,7 @@ export class DealsService {
         data: { dealId: deal.id, fromStage: null, toStage: stage, changedById: user.id },
       });
       // Created straight into Proposal or Won counts as moving into it
+      if (stage === DealStage.WON) await this.convertLeadOnWin(tx, deal, user.id);
       await this.automation.onDealStageChanged(tx, { deal, previousStage: null, newStage: stage, actorId: user.id });
       return deal;
     });
@@ -242,7 +244,7 @@ export class DealsService {
     return withNumericValue(updated);
   }
 
-  /** Stage + closedAt + history row (+ optional note) + automation (tasks, lead conversion) all in ONE transaction. */
+  /** Stage + closedAt + history row (+ optional note) + lead conversion on Won + automation (tasks) all in ONE transaction. */
   async changeStage(id: string, dto: ChangeStageDto, user: AuthUser) {
     const deal = await this.findAccessibleOrThrow(id, user);
     const { closedAt } = computeStageChange(deal.stage, dto.stage, new Date());
@@ -254,6 +256,7 @@ export class DealsService {
       });
       if (dto.stage !== deal.stage) {
         await this.notifications.dealStageChanged(tx, result, deal.stage, dto.stage, user.id);
+        if (dto.stage === DealStage.WON) await this.convertLeadOnWin(tx, result, user.id);
         await this.automation.onDealStageChanged(tx, { deal: result, previousStage: deal.stage, newStage: dto.stage, actorId: user.id });
       }
       if (dto.note) {
@@ -269,6 +272,27 @@ export class DealsService {
       return result;
     });
     return withNumericValue(updated);
+  }
+
+  /**
+   * CORE RULE (not an automation rule, so it cannot be switched off): a deal moving INTO Won converts
+   * its lead and leaves a note on the lead, in the deal's transaction. Skipped when the lead is archived
+   * or already Converted. Moving the deal out of Won later does NOT un-convert the lead.
+   * The lead rules (e.g. Qualified follow-up) are not triggered: Converted is written directly.
+   */
+  private async convertLeadOnWin(tx: Prisma.TransactionClient, deal: { title: string; leadId: string }, actorId: string) {
+    const lead = await tx.lead.findUnique({ where: { id: deal.leadId }, select: { id: true, status: true, archivedAt: true } });
+    if (!lead || lead.archivedAt || lead.status === LeadStatus.CONVERTED) return;
+    await tx.lead.update({ where: { id: lead.id }, data: { status: LeadStatus.CONVERTED } });
+    await recordLeadStatus(tx, lead.id, lead.status, LeadStatus.CONVERTED, actorId);
+    await tx.activity.create({
+      data: {
+        type: ActivityType.NOTE,
+        body: `Status set to Converted because deal ${deal.title} was won`.slice(0, 5000),
+        leadId: lead.id,
+        authorId: actorId,
+      },
+    });
   }
 
   archive(id: string, user: AuthUser) {

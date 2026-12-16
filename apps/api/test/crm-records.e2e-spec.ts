@@ -41,6 +41,7 @@ describe('Leads, Companies, Contacts (e2e)', () => {
     await prisma.activity.deleteMany();
     await prisma.task.deleteMany();
     await prisma.deal.deleteMany();
+    await prisma.leadStatusHistory.deleteMany();
     await prisma.lead.deleteMany();
     await prisma.contact.deleteMany();
     await prisma.company.deleteMany();

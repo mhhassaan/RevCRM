@@ -80,16 +80,17 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  companiesCreated      Company[]          @relation("CompanyCreatedBy")
-  contactsCreated       Contact[]          @relation("ContactCreatedBy")
+  companiesCreated      Company[]           @relation("CompanyCreatedBy")
+  contactsCreated       Contact[]           @relation("ContactCreatedBy")
   leadsOwned            Lead[]
   dealsOwned            Deal[]
   stageChanges          DealStageHistory[]
-  tasksAssigned         Task[]             @relation("TaskAssignee")
-  tasksCreated          Task[]             @relation("TaskCreatedBy")
+  leadStatusChanges     LeadStatusHistory[]
+  tasksAssigned         Task[]              @relation("TaskAssignee")
+  tasksCreated          Task[]              @relation("TaskCreatedBy")
   activitiesWritten     Activity[]
-  notifications         Notification[]     @relation("NotificationRecipient")
-  notificationsCaused   Notification[]     @relation("NotificationActor")
+  notifications         Notification[]      @relation("NotificationRecipient")
+  notificationsCaused   Notification[]      @relation("NotificationActor")
   automationRulesEdited AutomationRule[]
 }
 
@@ -159,6 +160,7 @@ model Lead {
   tasks         Task[]
   activities    Activity[]
   notifications Notification[]
+  statusHistory LeadStatusHistory[]
 
   @@index([status])
   @@index([source])
@@ -208,6 +210,19 @@ model DealStageHistory {
   changedAt   DateTime   @default(now())
 
   @@index([dealId])
+}
+
+model LeadStatusHistory {
+  id          String      @id @default(uuid()) @db.Uuid
+  leadId      String      @db.Uuid
+  lead        Lead        @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  fromStatus  LeadStatus? // null on creation
+  toStatus    LeadStatus
+  changedById String?     @db.Uuid
+  changedBy   User?       @relation(fields: [changedById], references: [id], onDelete: SetNull)
+  changedAt   DateTime    @default(now())
+
+  @@index([leadId, changedAt])
 }
 
 model Task {

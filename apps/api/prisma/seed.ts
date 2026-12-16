@@ -18,6 +18,7 @@ async function main() {
   await prisma.task.deleteMany();
   await prisma.dealStageHistory.deleteMany();
   await prisma.deal.deleteMany();
+  await prisma.leadStatusHistory.deleteMany();
   await prisma.lead.deleteMany();
   await prisma.contact.deleteMany();
   await prisma.company.deleteMany();
@@ -113,6 +114,25 @@ async function main() {
         },
       }),
     );
+  }
+
+  // 5b. Status history: each lead's path up to its current status (null -> New first), spaced from createdAt
+  const statusPath: Record<LeadStatus, LeadStatus[]> = {
+    NEW: [LeadStatus.NEW],
+    CONTACTED: [LeadStatus.NEW, LeadStatus.CONTACTED],
+    QUALIFIED: [LeadStatus.NEW, LeadStatus.CONTACTED, LeadStatus.QUALIFIED],
+    CONVERTED: [LeadStatus.NEW, LeadStatus.CONTACTED, LeadStatus.QUALIFIED, LeadStatus.CONVERTED],
+    LOST: [LeadStatus.NEW, LeadStatus.CONTACTED, LeadStatus.LOST],
+  };
+  for (const lead of leads) {
+    const path = statusPath[lead.status];
+    await prisma.leadStatusHistory.createMany({
+      data: path.map((to, k) => ({
+        leadId: lead.id, fromStatus: k === 0 ? null : path[k - 1], toStatus: to,
+        changedById: lead.ownerId ?? admin.id,
+        changedAt: new Date(Math.min(Date.now() - 60_000, lead.createdAt.getTime() + k * 2 * DAY)),
+      })),
+    });
   }
 
   // 6. Deals. Every owned QUALIFIED / CONVERTED lead gets one (so the pages look populated),

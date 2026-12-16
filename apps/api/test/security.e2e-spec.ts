@@ -48,6 +48,7 @@ describe('Security: helmet + rate limiting (e2e)', () => {
     await prisma.task.deleteMany();
     await prisma.dealStageHistory.deleteMany();
     await prisma.deal.deleteMany();
+    await prisma.leadStatusHistory.deleteMany();
     await prisma.lead.deleteMany();
     await prisma.user.deleteMany();
     const rep = await prisma.user.create({
@@ -57,6 +58,7 @@ describe('Security: helmet + rate limiting (e2e)', () => {
   });
 
   afterAll(async () => {
+    await prisma.leadStatusHistory.deleteMany();
     await prisma.lead.deleteMany();
     await prisma.user.deleteMany();
     await app.close();

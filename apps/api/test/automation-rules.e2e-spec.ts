@@ -42,6 +42,7 @@ describe('Automation rules (e2e)', () => {
     await prisma.task.deleteMany();
     await prisma.dealStageHistory.deleteMany();
     await prisma.deal.deleteMany();
+    await prisma.leadStatusHistory.deleteMany();
     await prisma.lead.deleteMany();
     await prisma.contact.deleteMany();
     await prisma.company.deleteMany();
@@ -206,7 +207,7 @@ describe('Automation rules (e2e)', () => {
 
   // ---------------------------------------------------------------- DEAL_WON_KICKOFF
   describe(KICKOFF, () => {
-    it('Won creates a kick-off task (1 day, linked to the deal) and converts the lead with a note by the actor', async () => {
+    it('Won creates a kick-off task (1 day, linked to the deal); the lead is converted with a note by the actor', async () => {
       const deal = await newDeal(repA, lead.id, { stage: 'NEGOTIATION' });
       await moveDeal(deal.id, repA, 'WON').expect(200);
 
@@ -250,15 +251,40 @@ describe('Automation rules (e2e)', () => {
       expect(await tasksOf({ dealId: deal.id })).toHaveLength(1);
     });
 
-    it('Won -> Lost -> Won again (or WON replayed) fires once and converts once', async () => {
+    it('Won -> Lost -> Won again: one kick-off task; the lead stays Converted and is not converted twice', async () => {
       const deal = await newDeal(repA, lead.id);
       await moveDeal(deal.id, repA, 'WON').expect(200);
-      await moveDeal(deal.id, repA, 'LOST').expect(200);
-      await patch(`/api/leads/${lead.id}`, repA, { status: 'CONTACTED' }).expect(200); // someone reopened the lead
+      await moveDeal(deal.id, repA, 'LOST').expect(200); // moving the deal back does NOT un-convert the lead
+      expect((await prisma.lead.findUniqueOrThrow({ where: { id: lead.id } })).status).toBe('CONVERTED');
       await moveDeal(deal.id, repA, 'WON').expect(200);
       expect(await tasksOf({ dealId: deal.id })).toHaveLength(1);
       expect(await prisma.activity.count({ where: { leadId: lead.id } })).toBe(1);
-      expect((await prisma.lead.findUniqueOrThrow({ where: { id: lead.id } })).status).toBe('CONTACTED'); // not converted a second time
+      expect(await prisma.leadStatusHistory.count({ where: { leadId: lead.id } })).toBe(1);
+    });
+
+    it('a lead someone reopened is converted again when a deal moves into Won again', async () => {
+      const deal = await newDeal(repA, lead.id);
+      await moveDeal(deal.id, repA, 'WON').expect(200);
+      await moveDeal(deal.id, repA, 'LOST').expect(200);
+      await patch(`/api/leads/${lead.id}`, repA, { status: 'CONTACTED' }).expect(200);
+      await moveDeal(deal.id, repA, 'WON').expect(200);
+      expect((await prisma.lead.findUniqueOrThrow({ where: { id: lead.id } })).status).toBe('CONVERTED');
+      expect(await prisma.activity.count({ where: { leadId: lead.id } })).toBe(2);
+      expect(await tasksOf({ dealId: deal.id })).toHaveLength(1); // the rule itself still fires once per deal
+    });
+
+    it('with the rule disabled, Won still converts the lead and writes the note, but no kick-off task', async () => {
+      await patch(`/api/automation/rules/${KICKOFF}`, admin, { enabled: false }).expect(200);
+      const deal = await newDeal(repA, lead.id);
+      await moveDeal(deal.id, repA, 'WON').expect(200);
+      expect((await prisma.lead.findUniqueOrThrow({ where: { id: lead.id } })).status).toBe('CONVERTED');
+      const notes = await prisma.activity.findMany({ where: { leadId: lead.id } });
+      expect(notes.map((a) => a.body)).toEqual(['Status set to Converted because deal Big Deal was won']);
+      expect(await tasksOf({ dealId: deal.id })).toHaveLength(0);
+      expect(await runs(KICKOFF)).toBe(0);
+      const history = await prisma.leadStatusHistory.findMany({ where: { leadId: lead.id } });
+      expect(history).toHaveLength(1);
+      expect(history[0]).toMatchObject({ fromStatus: 'NEW', toStatus: 'CONVERTED', changedById: repA.id });
     });
 
     it('a lead that is already Converted gets no status change and no note, but the task is created', async () => {
@@ -327,7 +353,7 @@ describe('Automation rules (e2e)', () => {
       expect(dealTasks['Kick-off']).toBeCloseTo(30, 1);
     });
 
-    it('a disabled rule creates no task, no run row, no notification and no lead conversion', async () => {
+    it('a disabled rule creates no task, no run row and no notification (the Won conversion is not a rule)', async () => {
       for (const key of [FIRST, QUALIFIED, PROPOSAL, KICKOFF]) await patch(`/api/automation/rules/${key}`, admin, { enabled: false }).expect(200);
       const created = await newLead(admin, { ownerId: repB.id, status: 'QUALIFIED' });
       const deal = await newDeal(repA, lead.id);
@@ -336,8 +362,8 @@ describe('Automation rules (e2e)', () => {
       expect(await prisma.task.count()).toBe(0);
       expect(await prisma.automationRun.count()).toBe(0);
       expect(await prisma.notification.count({ where: { type: 'AUTOMATION_TASK_CREATED' } })).toBe(0);
-      expect((await prisma.lead.findUniqueOrThrow({ where: { id: lead.id } })).status).toBe('NEW');
-      expect(await prisma.activity.count()).toBe(0);
+      expect((await prisma.lead.findUniqueOrThrow({ where: { id: lead.id } })).status).toBe('CONVERTED');
+      expect(await prisma.activity.count()).toBe(1); // only the conversion note
       expect(created.status).toBe('QUALIFIED'); // the lead itself was still created
     });
 

@@ -2,7 +2,7 @@ import { DealStage, LeadStatus, TaskSource } from '@prisma/client';
 import { AutomationService } from './automation.service';
 
 const lead: { id: string; name: string; ownerId: string | null } = { id: 'l1', name: 'Acme Corp', ownerId: 'owner-1' };
-const deal = { id: 'd1', title: 'Big Deal', ownerId: 'dealowner-1', leadId: 'l1' };
+const deal = { id: 'd1', title: 'Big Deal', ownerId: 'dealowner-1' };
 const daysUntil = (d: Date) => (d.getTime() - Date.now()) / 86_400_000;
 
 describe('AutomationService', () => {
@@ -132,34 +132,21 @@ describe('AutomationService', () => {
   });
 
   describe('DEAL_WON_KICKOFF', () => {
-    it('creates a kick-off task and converts the lead with a note by the actor', async () => {
+    it('creates a kick-off task due in 1 day and never touches the lead (conversion is core deal logic)', async () => {
       expect(await stage(DealStage.NEGOTIATION, DealStage.WON)).toBe(true);
       expect(tx.task.create.mock.calls[0][0].data).toMatchObject({ title: 'Kick-off: Big Deal', dealId: 'd1' });
       expect(daysUntil(tx.task.create.mock.calls[0][0].data.dueDate)).toBeCloseTo(1, 2);
-      expect(tx.lead.update).toHaveBeenCalledWith({ where: { id: 'l1' }, data: { status: LeadStatus.CONVERTED } });
-      expect(tx.activity.create.mock.calls[0][0].data).toMatchObject({
-        type: 'NOTE', leadId: 'l1', authorId: 'actor-1', body: 'Status set to Converted because deal Big Deal was won',
-      });
-    });
-
-    it('leaves a Converted or archived lead alone', async () => {
-      tx.lead.findUnique.mockResolvedValue({ id: 'l1', status: LeadStatus.CONVERTED, archivedAt: null });
-      await stage(DealStage.NEGOTIATION, DealStage.WON);
-      tx.lead.findUnique.mockResolvedValue({ id: 'l1', status: LeadStatus.NEW, archivedAt: new Date() });
-      tx.automationRun.createMany.mockResolvedValue({ count: 1 });
-      await stage(DealStage.NEGOTIATION, DealStage.WON);
       expect(tx.lead.update).not.toHaveBeenCalled();
       expect(tx.activity.create).not.toHaveBeenCalled();
-      expect(tx.task.create).toHaveBeenCalledTimes(2); // the task is still created
     });
 
-    it('does not convert the lead when the rule is disabled or already ran', async () => {
+    it('creates nothing when the rule is disabled or already ran', async () => {
       tx.automationRule.findUnique.mockResolvedValue({ key: 'DEAL_WON_KICKOFF', enabled: false, dueInDays: 1 });
       expect(await stage(DealStage.NEGOTIATION, DealStage.WON)).toBe(false);
       tx.automationRule.findUnique.mockResolvedValue(null);
       tx.automationRun.createMany.mockResolvedValue({ count: 0 });
       expect(await stage(DealStage.NEGOTIATION, DealStage.WON)).toBe(false);
-      expect(tx.lead.update).not.toHaveBeenCalled();
+      expect(tx.task.create).not.toHaveBeenCalled();
     });
   });
 });

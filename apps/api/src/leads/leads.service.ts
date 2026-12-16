@@ -18,6 +18,7 @@ import { CreateLeadDto } from './dto/create-lead.dto';
 import { ExportLeadsDto } from './dto/export-leads.dto';
 import { ListLeadsDto } from './dto/list-leads.dto';
 import { UpdateLeadDto } from './dto/update-lead.dto';
+import { recordLeadStatus } from './lead-status-history';
 import { LeadScoreInput, scoreLead } from './lead-score';
 
 /** Small related-record selects used by list and detail. */
@@ -199,6 +200,7 @@ export class LeadsService {
           orderBy: { createdAt: 'desc' },
         },
         activities: { orderBy: { createdAt: 'desc' }, include: { author: ownerSelect } },
+        statusHistory: { orderBy: [{ changedAt: 'desc' }, { id: 'asc' }], include: { changedBy: ownerSelect } },
         tasks: { orderBy: { dueDate: 'asc' }, include: { assignee: ownerSelect } },
       },
     });
@@ -252,6 +254,7 @@ export class LeadsService {
       },
       include: { owner: ownerSelect, company: companySelect },
     });
+    await recordLeadStatus(tx, created.id, null, created.status, actorId);
     await this.automation.onLeadCreated(tx, created, actorId);
     await this.automation.onLeadStatusChanged(tx, {
       lead: created, previousStatus: null, newStatus: created.status, actorId,
@@ -391,6 +394,7 @@ export class LeadsService {
       });
 
       if (statusChangedTo) {
+        await recordLeadStatus(tx, id, existing.status, statusChangedTo, user.id);
         // Automation runs inside this transaction (QUALIFIED => one follow-up task per lead)
         await this.automation.onLeadStatusChanged(tx, {
           lead: updated, previousStatus: existing.status, newStatus: statusChangedTo, actorId: user.id,

@@ -42,6 +42,7 @@ describe('AI assistant + automation (e2e)', () => {
     await prisma.task.deleteMany();
     await prisma.dealStageHistory.deleteMany();
     await prisma.deal.deleteMany();
+    await prisma.leadStatusHistory.deleteMany();
     await prisma.lead.deleteMany();
     await prisma.contact.deleteMany();
     await prisma.company.deleteMany();

@@ -16,7 +16,7 @@ const DAYS_ERROR = `Enter a whole number from ${MIN_DAYS} to ${MAX_DAYS}`;
 
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
-/** "When a deal moves to Won, create a kick-off task for the deal and mark its lead Converted." */
+/** "When a deal moves to Won, create a kick-off task for the deal." */
 const sentence = (r: Pick<AutomationRule, "trigger" | "action">) => `When ${lowerFirst(r.trigger)}, ${lowerFirst(r.action)}.`;
 
 /** "Ran 12 times, last 2 days ago" / "Not run yet". */

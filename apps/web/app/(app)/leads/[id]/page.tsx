@@ -206,7 +206,7 @@ function LeadDetailView({ id }: { id: string }) {
           }
         />
         <div role="tabpanel">
-          {tab === "activity" && <ActivityFeed bare activities={l.activities} parent={{ leadId: l.id }} onAdded={changed} />}
+          {tab === "activity" && <ActivityFeed bare activities={l.activities} statusChanges={l.statusHistory} parent={{ leadId: l.id }} onAdded={changed} />}
           {tab === "tasks" && <div className="mt-2"><TasksCard bare tasks={l.tasks} link={{ leadId: l.id }} onChanged={changed} addOpen={addTask} onAddOpenChange={setAddTask} /></div>}
           {tab === "deals" && <div className="mt-2"><DealsCard bare deals={l.deals} leadId={l.id} canCreate={!archived} onChanged={changed} addOpen={addDeal} onAddOpenChange={setAddDeal} /></div>}
         </div>

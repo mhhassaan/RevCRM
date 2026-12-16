@@ -156,12 +156,22 @@ export interface DealSummary {
   ownerId: string;
 }
 
+/** One row of a lead's status history (null fromStatus = the lead was created). */
+export interface LeadStatusChange {
+  id: string;
+  fromStatus: LeadStatus | null;
+  toStatus: LeadStatus;
+  changedAt: string;
+  changedBy: IdName | null;
+}
+
 export interface LeadDetail extends Lead {
   score: LeadScoreDetail;
   nextFollowUp: NextFollowUp | null;
   contact: { id: string; firstName: string; lastName: string; email: string | null } | null;
   deals: DealSummary[];
   activities: ActivityItem[];
+  statusHistory: LeadStatusChange[];
   tasks: TaskLite[];
 }
 
@@ -312,7 +322,7 @@ export interface AutomationRule {
   name: string;
   /** What starts it, e.g. "A deal moves to Won". */
   trigger: string;
-  /** What it does, e.g. "Create a kick-off task for the deal and mark its lead Converted". */
+  /** What it does, e.g. "Create a kick-off task for the deal". */
   action: string;
   enabled: boolean;
   dueInDays: number;
