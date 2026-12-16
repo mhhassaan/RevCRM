@@ -5,7 +5,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import { json, NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
-import { assertValidAppTimeZone } from './common/utils/timezone';
+import { assertValidAppTimeZone, timeZoneMiddleware } from './common/utils/timezone';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 
 /** App-wide setup shared by main.ts and the e2e tests so both behave identically. */
@@ -16,6 +16,8 @@ export function configureApp(app: INestApplication) {
   // Security headers (CSP, nosniff, frameguard, HSTS, referrer policy, ...). helmet's default CSP
   // is compatible with Swagger UI at /api/docs (it only needs same-origin scripts/styles + data: images).
   app.use(helmet());
+  // Which zone decides "which day" for this request: APP_TIMEZONE, else the browser's X-Time-Zone, else UTC
+  app.use(timeZoneMiddleware);
   // Only when the API sits behind a proxy (the Next.js rewrite, nginx, ...): number of trusted hops,
   // so req.ip (used by the rate limiter) is the real client and not the proxy. Never enable it when
   // the API is directly reachable, clients could then spoof X-Forwarded-For to dodge the limits.

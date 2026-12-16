@@ -2,7 +2,7 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
-import { getAppTimeZone } from '../common/utils/timezone';
+import { getAppTimeZone, getTimeZoneSource } from '../common/utils/timezone';
 import { publicUserSelect } from '../users/user.select';
 
 // Compared against when the email is unknown so response time doesn't reveal which emails exist
@@ -26,6 +26,6 @@ export class AuthService {
   /** The signed-in user plus the workspace time zone, so the web needs no extra request to know it. */
   async me(userId: string) {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: publicUserSelect });
-    return { ...user, timeZone: getAppTimeZone() };
+    return { ...user, timeZone: getAppTimeZone(), timeZoneSource: getTimeZoneSource() };
   }
 }

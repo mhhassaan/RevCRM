@@ -10,7 +10,10 @@ export interface User {
   createdAt: string;
   updatedAt: string;
   /** Workspace time zone (APP_TIMEZONE); only returned by /auth/me. */
+  /** Zone used for "which day" (dashboard, due today, CSV dates). */
   timeZone?: string;
+  /** workspace = APP_TIMEZONE for everyone, browser = this browser's zone, default = UTC. */
+  timeZoneSource?: "workspace" | "browser" | "default";
 }
 
 export interface Paginated<T> {

@@ -50,7 +50,7 @@ function Dashboard() {
   const me = useCurrentUser();
   const toast = useToast();
   const isAdmin = me.role === "ADMIN";
-  // Days are workspace days; name the zone only when it differs from this browser's, otherwise it is obvious
+  // Days are counted in me.timeZone (APP_TIMEZONE, else this browser's zone); name it only when it differs from the browser's
   const zoneDiffers = !!me.timeZone && me.timeZone !== Intl.DateTimeFormat().resolvedOptions().timeZone;
   const url = useUrlState();
 

@@ -1,4 +1,7 @@
-import { addDays, assertValidAppTimeZone, getAppTimeZone, isValidTimeZone, todayIn, zonedDate, zonedDayStartUtc } from './timezone';
+import {
+  addDays, assertValidAppTimeZone, getAppTimeZone, getTimeZoneSource, isValidTimeZone, parseTimeZoneHeader,
+  todayIn, withRequestTimeZone, zonedDate, zonedDayStartUtc,
+} from './timezone';
 
 const iso = (d: Date) => d.toISOString();
 
@@ -102,5 +105,45 @@ describe('APP_TIMEZONE', () => {
     process.env.APP_TIMEZONE = 'Mars/Olympus';
     expect(() => assertValidAppTimeZone()).toThrow(/Invalid APP_TIMEZONE "Mars\/Olympus"/);
     expect(isValidTimeZone('Not A Zone')).toBe(false);
+  });
+});
+
+describe('effective zone: APP_TIMEZONE, else the browser header, else UTC', () => {
+  const saved = process.env.APP_TIMEZONE;
+  afterEach(() => {
+    if (saved === undefined) delete process.env.APP_TIMEZONE;
+    else process.env.APP_TIMEZONE = saved;
+  });
+
+  it('uses the browser zone when APP_TIMEZONE is not set', () => {
+    delete process.env.APP_TIMEZONE;
+    withRequestTimeZone('Asia/Dubai', () => {
+      expect(getAppTimeZone()).toBe('Asia/Dubai');
+      expect(getTimeZoneSource()).toBe('browser');
+    });
+  });
+
+  it('APP_TIMEZONE wins over the browser zone', () => {
+    process.env.APP_TIMEZONE = 'Asia/Karachi';
+    withRequestTimeZone('Asia/Dubai', () => {
+      expect(getAppTimeZone()).toBe('Asia/Karachi');
+      expect(getTimeZoneSource()).toBe('workspace');
+    });
+  });
+
+  it('falls back to UTC with neither (Swagger, curl)', () => {
+    delete process.env.APP_TIMEZONE;
+    withRequestTimeZone(undefined, () => {
+      expect(getAppTimeZone()).toBe('UTC');
+      expect(getTimeZoneSource()).toBe('default');
+    });
+  });
+
+  it('accepts only short, valid IANA names from the header', () => {
+    expect(parseTimeZoneHeader(' Asia/Karachi ')).toBe('Asia/Karachi');
+    expect(parseTimeZoneHeader('Mars/Olympus')).toBeUndefined();
+    expect(parseTimeZoneHeader('')).toBeUndefined();
+    expect(parseTimeZoneHeader(['Asia/Karachi'])).toBeUndefined();
+    expect(parseTimeZoneHeader(`Asia/${'x'.repeat(80)}`)).toBeUndefined();
   });
 });

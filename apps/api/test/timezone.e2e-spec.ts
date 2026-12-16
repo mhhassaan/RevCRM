@@ -91,6 +91,44 @@ describe('Workspace time zone (e2e)', () => {
     await app.close();
   });
 
+  describe('browser zone (APP_TIMEZONE not set)', () => {
+    beforeEach(() => { delete process.env.APP_TIMEZONE; });
+    afterEach(() => { process.env.APP_TIMEZONE = KHI; });
+
+    it('days follow the X-Time-Zone header; without it they are UTC days', async () => {
+      const day5 = (zone?: string) => {
+        const r = summary('?from=2026-03-05&to=2026-03-05');
+        return (zone ? r.set('X-Time-Zone', zone) : r).expect(200);
+      };
+      expect((await day5(KHI)).body.leads.newInRange).toBe(2); // 21:30Z on 4 Mar and 18:59Z (02:30 and 23:59 Karachi time)
+      expect((await day5()).body.leads.newInRange).toBe(2); // UTC days: 18:59Z and 19:00Z on 5 Mar
+      // The 21:30Z lead is on 4 March in UTC and on 5 March in Karachi
+      const d4 = (zone?: string) => {
+        const r = summary('?from=2026-03-04&to=2026-03-04');
+        return (zone ? r.set('X-Time-Zone', zone) : r).expect(200);
+      };
+      expect((await d4()).body.leads.newInRange).toBe(1);
+      expect((await d4(KHI)).body.leads.newInRange).toBe(0);
+    });
+
+    it('an invalid header is ignored (UTC days), and /auth/me reports the source', async () => {
+      const bad = await summary('?from=2026-03-04&to=2026-03-04').set('X-Time-Zone', 'Mars/Olympus').expect(200);
+      expect(bad.body.leads.newInRange).toBe(1);
+      const me = await http().get('/api/auth/me').set('Cookie', rep.cookie).set('X-Time-Zone', 'Asia/Dubai').expect(200);
+      expect(me.body).toMatchObject({ timeZone: 'Asia/Dubai', timeZoneSource: 'browser' });
+      const none = await http().get('/api/auth/me').set('Cookie', rep.cookie).expect(200);
+      expect(none.body).toMatchObject({ timeZone: 'UTC', timeZoneSource: 'default' });
+    });
+
+    it('APP_TIMEZONE overrides the header for everyone', async () => {
+      process.env.APP_TIMEZONE = KHI;
+      const d4 = await summary('?from=2026-03-04&to=2026-03-04').set('X-Time-Zone', 'UTC').expect(200);
+      expect(d4.body.leads.newInRange).toBe(0); // Karachi days despite the UTC header
+      const me = await http().get('/api/auth/me').set('Cookie', rep.cookie).set('X-Time-Zone', 'UTC').expect(200);
+      expect(me.body).toMatchObject({ timeZone: KHI, timeZoneSource: 'workspace' });
+    });
+  });
+
   it('GET /auth/me exposes the workspace time zone', async () => {
     const res = await http().get('/api/auth/me').set('Cookie', rep.cookie).expect(200);
     expect(res.body.timeZone).toBe(KHI);
