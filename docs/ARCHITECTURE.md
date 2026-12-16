@@ -16,7 +16,7 @@ Why RevCRM is built the way it is. The [README](../README.md) has the short vers
   | `POST /api/ai/leads/:id/summary` and `/email-draft` | 10 per minute each | `THROTTLE_AI_LIMIT` |
 
   The guard runs before authentication, so password guessing is counted even though every attempt fails with 401. IP is a good enough identity for this local app; with real users you would also key the AI limit by user id. Because the browser reaches the API through the Next.js rewrite, set `TRUST_PROXY=1` (the example file does) so the limiter sees the browser's IP from `X-Forwarded-For` instead of treating everybody as `127.0.0.1`. Leave it at `0` when the API is directly exposed, otherwise clients could spoof the header and dodge the limits. Counters are in memory, which is fine for one process; use a shared store (e.g. Redis) when running several instances.
-- **Passwords and sessions:** passwords are hashed with bcrypt (cost 10) and never returned by the API. The JWT lives in an **httpOnly, sameSite=lax cookie** (`secure` in production), so scripts in the page cannot read it. The user is reloaded on every request, so deactivation is immediate.
+- **Passwords and sessions:** passwords are hashed with bcrypt (cost 10) and never returned by the API. The JWT lives in an **httpOnly, sameSite=lax cookie** (`secure` in production), so scripts in the page cannot read it. The user is reloaded on every request, so deactivation is immediate, and a password reset or change ends older sessions (see "Passwords and token invalidation"). The API refuses to start with an unsafe `JWT_SECRET`.
 - **Authorization:** a global JWT guard plus a role guard cover every route except login/logout; ownership is enforced in the services (foreign records answer 404). `ValidationPipe` with `whitelist` + `forbidNonWhitelisted` blocks mass-assignment, and errors never contain stack traces. CORS only allows `WEB_ORIGIN`.
 
 ### Web (Next.js)
@@ -31,7 +31,7 @@ One NestJS app, one module per business area. Controllers only deal with HTTP (D
 
 ### Authentication
 
-Login verifies a bcrypt hash and sets a JWT in an **httpOnly, sameSite=lax cookie**, so JavaScript in the page can never read the token (XSS cannot steal it). Next.js rewrites `/api/*` to the API, so the browser sees one origin: no CORS, and the cookie is first-party. The JWT strategy also accepts `Authorization: Bearer` (Swagger, tests). On **every request the user is reloaded from the database**, so deactivating a user or changing a role takes effect immediately instead of when the token expires. `proxy.ts` in the web app only redirects to `/login`; the API is the real gatekeeper.
+Login verifies a bcrypt hash and sets a JWT in an **httpOnly, sameSite=lax cookie**, so JavaScript in the page can never read the token (XSS cannot steal it). Next.js rewrites `/api/*` to the API, so the browser sees one origin: no CORS, and the cookie is first-party. The JWT strategy also accepts `Authorization: Bearer` (Swagger, tests). On **every request the user is reloaded from the database**, so deactivating a user or changing a role takes effect immediately instead of when the token expires; the token's `iat` is also compared with the user's `passwordChangedAt`, so a password reset or change ends older sessions. `proxy.ts` in the web app only redirects to `/login`; the API is the real gatekeeper.
 
 ### Roles and ownership
 
@@ -39,11 +39,49 @@ Roles are `ADMIN` and `SALES_REP`. Ownership is enforced in services (via an `ow
 
 ### Soft delete
 
-"Delete" sets `archivedAt`. Archived rows are hidden by default (`includeArchived=true` shows them) and can be restored; history, activities and deals are never orphaned. Foreign keys are `RESTRICT` (so hard deletes of referenced records cannot corrupt data), except the history and notification rows, which cascade from the record they describe (`DealStageHistory`, `LeadStatusHistory`, `Notification`).
+"Delete" sets `archivedAt`. Archived rows are hidden by default (`includeArchived=true` shows them) and can be restored; archived leads and deals are read-only until restored, and archiving a lead archives its open deals (see the sections below); history, activities and deals are never orphaned. Foreign keys are `RESTRICT` (so hard deletes of referenced records cannot corrupt data), except the history and notification rows, which cascade from the record they describe (`DealStageHistory`, `LeadStatusHistory`, `Notification`).
 
 ### Deal stage history and `closedAt`
 
-Moving a deal updates the stage, writes a `DealStageHistory` row, sets or clears `closedAt` (set for Won/Lost, cleared on reopen) and optionally adds a note activity, all in **one database transaction**; the history can never disagree with the deal. Creating a deal writes the first history row (from = null).
+Moving a deal updates the stage, writes a `DealStageHistory` row, sets or clears `closedAt` (set for Won/Lost, cleared on reopen) and optionally adds a note activity, all in **one database transaction**; the history can never disagree with the deal. Creating a deal writes the first history row (from = null). Moving a deal to the stage it is already in is a 200 no-op: no history row, no notification, `closedAt` untouched; a note sent with it is saved as a plain note, without the "Stage changed" prefix.
+
+### Strict dates and NUL characters
+
+Dates go through one validator, `@IsCrmDate()` (`apps/api/src/common/validators/crm-date.ts`). It accepts only `YYYY-MM-DD` or a full ISO date-time with a time zone (`2026-12-31T09:00:00Z`, `+05:30`), requires a real calendar day (no 30 February) and keeps years between 1900 and 2100; the dashboard `from` / `to` are plain days and refuse a date-time. Values such as `2026-W10` or year 0 used to pass `new Date()`-style checks and then crash in PostgreSQL with a 500; they are now a 400.
+
+PostgreSQL cannot store the NUL character (`\u0000`) in text, so a global `NoNulPipe` checks the body, query and route values and answers 400 before anything reaches the database. The CSV import text goes through it too.
+
+### Deal stage changes lock the deal row
+
+`changeStage` first locks the deal row (`SELECT ... FOR UPDATE`) inside its transaction and then reads the current stage. Concurrent moves therefore queue up: five identical requests write one history row and one notification (the other four see the stage is already set and do nothing), and moves to different stages keep the history chain unbroken (each row's `fromStage` is the previous row's `toStage`).
+
+### Archived leads and deals are read-only
+
+An archived lead or deal cannot be updated, moved to another stage, or given a new task, note or deal; the API answers 400 and writes nothing. It can still be read, and restoring makes it editable again. Archived companies and contacts stay editable, but they cannot be linked to a *new* record; re-sending a link the record already had is allowed, so saving a lead whose company was archived later still works. Tasks on archived records drop out of the Upcoming, Overdue and Open views, the dashboard counts and the CSV export; Won revenue of an archived lead stays in the numbers. A deal cannot be restored while its lead is archived (400); restore the lead first.
+
+### Archiving a lead archives its open deals
+
+Archiving a lead archives its open deals in the same transaction with the **same `archivedAt` timestamp**; Won and Lost deals are left alone. Restoring the lead restores exactly the deals that carry that timestamp, so a deal someone archived on its own earlier stays archived. Archiving or restoring twice changes nothing.
+
+### Reassigning a lead moves its open deals
+
+When an admin changes a lead's owner, its open deals (not Won, Lost or archived) and the pending `AUTOMATION` tasks on those deals move with it, in the same transaction; manual tasks stay with their assignee. The notification to the new owner says how many deals and tasks came along, so a rep is not left with links to deals or tasks they cannot open. Detail endpoints also return `canOpen` (deals on a lead) and `canUpdate` (tasks) flags so the UI only offers links and actions the viewer is allowed to use.
+
+### Inactive users get no new work
+
+`resolveAssignedUser` (`apps/api/src/common/utils/assignment.ts`) rejects an inactive or unknown user as an owner or assignee (400). Automation falls back to the acting user when the owner is inactive, and a new deal on a lead owned by an inactive user goes to an active admin. Saving an existing record that is already owned by an inactive user is not a change, so it keeps working; only an actual change to an inactive user fails.
+
+### Linked records must agree
+
+`assertLinksUsable` (`apps/api/src/common/utils/links.ts`) runs on create and update of leads, deals, contacts and tasks. A linked company or contact must exist and not be archived (unless the record already had it), a contact must work at the linked company, and a task's deal must belong to the task's lead. For a field that is not sent, the value the record already has is used, and a deal's company or contact taken from its lead is merged in before the check. Clearing a link is always allowed.
+
+### Passwords and token invalidation
+
+An admin can reset a user's password (`PATCH /users/:id/password`, not for their own account) and every user can change their own (`POST /auth/change-password`, which needs the current password and refuses the same one). Both set `User.passwordChangedAt`. JWTs carry `iat`, and the JWT strategy rejects a token issued before `passwordChangedAt` (or one without `iat` once a change happened), so a reset or change ends the older sessions. After a self-change, a fresh cookie keeps the current session alive: `issuedAtFor` stamps it a whole second after the change so the same-second comparison cannot reject it. Change-password has its own rate limit like login.
+
+### `JWT_SECRET` startup check
+
+`assertValidJwtSecret` runs when the API boots and refuses an empty value, the `.env.example` placeholder and anything shorter than 24 characters. The error says how to generate a secret (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`). A weak signing secret would let anyone forge a token, so failing at startup is safer than running quietly.
 
 ### Lead score is computed, not stored
 
@@ -79,7 +117,7 @@ Four built-in rules (first contact, Qualified follow-up, Proposal follow-up, Won
 
 ### Automatic tasks follow the lead
 
-An admin creating an unassigned lead gets the First contact task (someone has to own it). When the lead is later assigned, its pending `AUTOMATION` tasks move to the new owner in the same transaction; manual tasks are never touched and nothing moves when a lead is unassigned. The lead form says so while Owner is Unassigned.
+An admin creating an unassigned lead gets the First contact task (someone has to own it). When the lead is later assigned, its pending `AUTOMATION` tasks move to the new owner in the same transaction, together with the open deals and their pending automatic tasks (see "Reassigning a lead moves its open deals"); manual tasks are never touched and nothing moves when a lead is unassigned. The lead form says so while Owner is Unassigned.
 
 ### Search covers what people type
 
