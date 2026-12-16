@@ -46,6 +46,26 @@ export const toLocalInput = (d: Date) =>
   `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 export const fromLocalInput = (v: string) => new Date(v).toISOString();
 
+/** Calendar day (YYYY-MM-DD) of an instant in an IANA time zone (default: the browser's). */
+export function zonedDay(d: Date, timeZone?: string): string {
+  const p: Record<string, string> = {};
+  for (const part of new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(d)) p[part.type] = part.value;
+  return `${p.year}-${p.month}-${p.day}`;
+}
+
+/** Add whole days to a YYYY-MM-DD calendar date (no zone involved). */
+export const addDays = (day: string, days: number) =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * Date-only values (a deal's expected close date) are stored as UTC midnight. Turn one into local midnight
+ * of the same calendar day so formatDate / formatDay show that day in any browser time zone.
+ */
+export function dateOnly(iso: string): string {
+  const d = new Date(iso);
+  return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()).toISOString();
+}
+
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();

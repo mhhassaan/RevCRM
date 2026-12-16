@@ -10,7 +10,7 @@ import { SearchField } from "@/components/crm/SearchField";
 import { notifyDealsChanged, useOnDealsChanged } from "@/components/crm/dealsEvents";
 import { useListKeys } from "@/components/crm/useListKeys";
 import { Alert, Button, Dot, EmptyState, Icon, Pagination, Segmented, Select, SkeletonRows, Table, TBody, Td, Th, THead, Tr, useToast } from "@/components/ui";
-import { formatDay, formatMoney, STAGE_COLOR, STAGE_LABEL, toOptions } from "@/lib/format";
+import { dateOnly, formatDay, formatMoney, STAGE_COLOR, STAGE_LABEL, toOptions } from "@/lib/format";
 import { isClosedStage, isCloseOverdue } from "@/lib/board";
 import { useApi, useOnNewParam, useUrlState } from "@/lib/hooks";
 import type { Deal, Paginated, UserOption } from "@/lib/types";
@@ -196,7 +196,7 @@ function DealsShell({ children }: { children: ReactNode }) {
                           </Td>
                           <Td className="whitespace-nowrap text-right">{formatMoney(d.value)}</Td>
                           <Td className={`whitespace-nowrap ${overdue ? "text-warn" : "text-slate-500"}`}>
-                            {closed ? (d.closedAt ? `Closed ${formatDay(d.closedAt)}` : "Closed") : d.expectedCloseDate ? formatDay(d.expectedCloseDate) : ""}
+                            {closed ? (d.closedAt ? `Closed ${formatDay(d.closedAt)}` : "Closed") : d.expectedCloseDate ? formatDay(dateOnly(d.expectedCloseDate)) : ""}
                           </Td>
                           <Td className="whitespace-nowrap max-[1199px]:hidden">{d.owner.name}</Td>
                         </Tr>

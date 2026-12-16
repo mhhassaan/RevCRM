@@ -9,6 +9,8 @@ export interface User {
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
+  /** Workspace time zone (APP_TIMEZONE); only returned by /auth/me. */
+  timeZone?: string;
 }
 
 export interface Paginated<T> {

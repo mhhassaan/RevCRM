@@ -12,7 +12,7 @@ import { Alert, Badge, Button, ConfirmDialog, Icon, Skeleton, useToast } from "@
 import { api } from "@/lib/api";
 import { isClosedStage, isCloseOverdue } from "@/lib/board";
 import { errText } from "@/lib/errors";
-import { formatDate, formatMoney, formatRelative, STAGE_LABEL } from "@/lib/format";
+import { dateOnly, formatDate, formatMoney, formatRelative, STAGE_LABEL } from "@/lib/format";
 import { useRememberRecent } from "@/lib/recent";
 import { useApi } from "@/lib/hooks";
 import type { DealDetail } from "@/lib/types";
@@ -109,7 +109,7 @@ export default function DealDetailPage() {
       <div className="mt-4 grid grid-cols-2 gap-3 border-y border-slate-200 py-3">
         <Fact label="Value">{formatMoney(d.value)}</Fact>
         <Fact label={closed ? "Closed" : "Expected close"} warn={overdue}>
-          {closed && d.closedAt ? formatDate(d.closedAt) : d.expectedCloseDate ? `${formatDate(d.expectedCloseDate)}${overdue ? ", overdue" : ""}` : null}
+          {closed && d.closedAt ? formatDate(d.closedAt) : d.expectedCloseDate ? `${formatDate(dateOnly(d.expectedCloseDate))}${overdue ? ", overdue" : ""}` : null}
         </Fact>
         <Fact label="Owner">{d.owner.name}</Fact>
         <Fact label="Lead"><Link className={link} href={`/leads/${d.lead.id}`}>{d.lead.name}</Link></Fact>

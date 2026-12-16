@@ -9,7 +9,7 @@ import { Alert, Button, buttonClass, Card, Dot, EmptyState, Popover, Segmented, 
 import { BarChart, compactCount, compactMoney, type BarDatum } from "@/components/charts";
 import { api } from "@/lib/api";
 import { errText } from "@/lib/errors";
-import { ACTIVITY_LABEL, formatDay, formatMoney, formatRelative, plural, STAGE_COLOR, STAGE_LABEL, STATUS_COLOR, STATUS_LABEL } from "@/lib/format";
+import { ACTIVITY_LABEL, addDays, formatDay, formatMoney, formatRelative, plural, STAGE_COLOR, STAGE_LABEL, STATUS_COLOR, STATUS_LABEL, zonedDay } from "@/lib/format";
 import { notifyTasksChanged, useApi, useUrlState } from "@/lib/hooks";
 import type { DashboardSummary, DashboardTrends, LeadStatus, Paginated, RecentActivity, Task, UserOption } from "@/lib/types";
 
@@ -22,7 +22,7 @@ export default function DashboardPage() {
   );
 }
 
-// ---------- date range presets (UTC days, same as the API) ----------
+// ---------- date range presets (local days of the workspace time zone, same as the API) ----------
 type Preset = "7d" | "30d" | "90d" | "month" | "custom";
 const PRESETS: { value: Preset; label: string }[] = [
   { value: "7d", label: "7d" },
@@ -30,17 +30,14 @@ const PRESETS: { value: Preset; label: string }[] = [
   { value: "90d", label: "90d" },
   { value: "month", label: "This month" },
 ];
-const DAY = 86_400_000;
-const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 const isValidDay = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
 
-/** from/to (YYYY-MM-DD) for a preset. "to" is always today; N days back counts today. */
-function presetRange(preset: string): { from: string; to: string } {
-  const now = new Date();
-  const to = isoDay(now);
+/** from/to (YYYY-MM-DD) for a preset. "to" is always today in the workspace zone; N days back counts today. */
+function presetRange(preset: string, timeZone?: string): { from: string; to: string } {
+  const to = zonedDay(new Date(), timeZone);
   if (preset === "month") return { from: `${to.slice(0, 8)}01`, to };
   const days = preset === "7d" ? 7 : preset === "90d" ? 90 : 30;
-  return { from: isoDay(new Date(now.getTime() - (days - 1) * DAY)), to };
+  return { from: addDays(to, -(days - 1)), to };
 }
 
 /** "2025-06-01" -> "Jun 1" (or with year) without time zone shifting. */
@@ -53,11 +50,13 @@ function Dashboard() {
   const me = useCurrentUser();
   const toast = useToast();
   const isAdmin = me.role === "ADMIN";
+  // Days are workspace days; name the zone only when it differs from this browser's, otherwise it is obvious
+  const zoneDiffers = !!me.timeZone && me.timeZone !== Intl.DateTimeFormat().resolvedOptions().timeZone;
   const url = useUrlState();
 
   const rawPreset = url.get("preset");
   const preset: Preset = ([...PRESETS.map((p) => p.value), "custom"] as string[]).includes(rawPreset) ? (rawPreset as Preset) : "30d";
-  const range = preset === "custom" ? { from: url.get("from"), to: url.get("to") } : presetRange(preset);
+  const range = preset === "custom" ? { from: url.get("from"), to: url.get("to") } : presetRange(preset, me.timeZone);
   // Do not call the API for half-typed / inverted custom ranges; show a hint instead
   const rangeError =
     preset !== "custom" ? null
@@ -112,7 +111,12 @@ function Dashboard() {
             },
           ]}
         />
-        {!rangeError && <span className="text-xs text-slate-500">{showDay(range.from)} to {showDay(range.to)}</span>}
+        {!rangeError && (
+          <span className="text-xs text-slate-500">
+            {showDay(range.from)} to {showDay(range.to)}
+            {zoneDiffers && `, ${me.timeZone} time`}
+          </span>
+        )}
         {isAdmin && (
           <div className="ml-auto w-44">
             <Select
