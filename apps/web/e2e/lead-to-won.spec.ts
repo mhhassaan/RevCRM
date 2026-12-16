@@ -40,6 +40,8 @@ test.describe.serial("rep journey: lead -> qualified -> deal -> won", () => {
     await page.getByRole("button", { name: "Call", exact: true }).click();
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await expect(page.getByText("Called about pricing")).toBeVisible();
+    // the status change shows as a quiet system row between the notes
+    await expect(page.getByText("Sara changed status from New to Qualified")).toBeVisible();
   });
 
   test("create a deal and move it to Proposal, then Won", async ({ page }) => {
@@ -76,5 +78,6 @@ test.describe.serial("rep journey: lead -> qualified -> deal -> won", () => {
     await page.goto("/leads");
     await page.getByRole("option", { name: new RegExp(leadName) }).click();
     await expect(page.getByRole("button", { name: /Status: Converted/ })).toBeVisible();
+    await expect(page.getByText("Sara changed status from Qualified to Converted")).toBeVisible();
   });
 });
