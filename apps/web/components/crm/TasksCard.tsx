@@ -66,22 +66,26 @@ export function TasksCard({ tasks, link, onChanged, bare, addOpen, onAddOpenChan
             const done = t.status === "COMPLETED";
             const cancelled = t.status === "CANCELLED";
             const overdue = isTaskOverdue(t);
+            const canUpdate = t.canUpdate !== false; // only the assignee (or an admin) may change a task
             return (
               <li key={t.id} className="flex items-center gap-2.5 border-b border-slate-100 px-1.5 py-2 last:border-b-0">
-                <input
-                  type="checkbox"
-                  className="size-[15px] shrink-0 accent-indigo-600"
-                  checked={done}
-                  disabled={cancelled || busyId === t.id}
-                  aria-label={`${done ? "Reopen" : "Complete"}: ${t.title}`}
-                  onChange={() => setStatus(t, done ? "PENDING" : "COMPLETED")}
-                />
+                {canUpdate ? (
+                  <input
+                    type="checkbox"
+                    className="size-[15px] shrink-0 accent-indigo-600"
+                    checked={done}
+                    disabled={cancelled || busyId === t.id}
+                    aria-label={`${done ? "Reopen" : "Complete"}: ${t.title}`}
+                    onChange={() => setStatus(t, done ? "PENDING" : "COMPLETED")}
+                  />
+                ) : <span className="size-[15px] shrink-0" aria-hidden />}
                 <span className={`min-w-0 flex-1 ${done || cancelled ? "text-slate-400 line-through" : ""}`}>
                   {t.title}
                   {t.source === "AUTOMATION" && (
                     <span className="ml-2 no-underline"><Tooltip content={AUTOMATION_HINT}><span tabIndex={0} className="inline-flex"><Badge>Automation</Badge></span></Tooltip></span>
                   )}
                   {cancelled && <span className="ml-2 no-underline"><Badge>Cancelled</Badge></span>}
+                  {!canUpdate && <span className="ml-2 text-xs text-slate-500 no-underline">Assigned to {t.assignee.name}</span>}
                 </span>
                 <span className={`whitespace-nowrap text-xs ${overdue ? "text-warn" : "text-slate-500"}`}>
                   {done ? "Done" : cancelled ? "" : overdue ? formatOverdue(t.dueDate) : formatDay(t.dueDate)}

@@ -113,7 +113,7 @@ export default function DealDetailPage() {
           {closed && d.closedAt ? formatDate(d.closedAt) : d.expectedCloseDate ? `${formatDate(dateOnly(d.expectedCloseDate))}${overdue ? ", overdue" : ""}` : null}
         </Fact>
         <Fact label="Owner">{d.owner.name}</Fact>
-        <Fact label="Lead"><Link className={link} href={`/leads/${d.lead.id}`}>{d.lead.name}</Link></Fact>
+        <Fact label="Lead">{d.lead.canOpen === false ? d.lead.name : <Link className={link} href={`/leads/${d.lead.id}`}>{d.lead.name}</Link>}</Fact>
         <Fact label="Company">{d.company && <Link className={link} href={`/companies/${d.company.id}`}>{d.company.name}</Link>}</Fact>
         <Fact label="Contact">{d.contact && <Link className={link} href={`/contacts/${d.contact.id}`}>{d.contact.firstName} {d.contact.lastName}</Link>}</Fact>
       </div>

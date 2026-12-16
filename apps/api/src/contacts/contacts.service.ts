@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { pageArgs, paginated } from '../common/dto/pagination.dto';
-import { assertCanModify, ownerScope } from '../common/utils/ownership';
+import { assertCanModify, canAccessOwned, ownerScope } from '../common/utils/ownership';
 import { withNumericValue } from '../common/utils/decimal';
 import { assertNotArchived } from '../common/utils/archived';
 import { capRows, CsvExport, EXPORT_FETCH_ROWS, isoDate } from '../common/utils/csv-export';
@@ -188,7 +188,12 @@ export class ContactsService {
     } catch {
       canEdit = false;
     }
-    return { ...contact, deals: contact.deals.map(withNumericValue), canEdit };
+    return {
+      ...contact,
+      deals: contact.deals.map(withNumericValue),
+      tasks: contact.tasks.map((t) => ({ ...t, canUpdate: canAccessOwned(user, t.assigneeId) })),
+      canEdit,
+    };
   }
 
   async create(dto: CreateContactDto, user: AuthUser) {

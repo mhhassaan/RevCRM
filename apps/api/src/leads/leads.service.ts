@@ -5,7 +5,7 @@ import { AutomationService } from '../automation/automation.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { pageArgs, paginated } from '../common/dto/pagination.dto';
-import { ownerScope } from '../common/utils/ownership';
+import { canAccessOwned, ownerScope } from '../common/utils/ownership';
 import { assertNotArchived } from '../common/utils/archived';
 import { assertLinksUsable } from '../common/utils/links';
 import { withNumericValue } from '../common/utils/decimal';
@@ -198,7 +198,7 @@ export class LeadsService {
         contact: { select: { id: true, firstName: true, lastName: true, email: true } },
         deals: {
           where: { archivedAt: null },
-          select: { id: true, title: true, stage: true, value: true, ownerId: true },
+          select: { id: true, title: true, stage: true, value: true, ownerId: true, owner: ownerSelect },
           orderBy: { createdAt: 'desc' },
         },
         activities: { orderBy: { createdAt: 'desc' }, include: { author: ownerSelect } },
@@ -220,7 +220,14 @@ export class LeadsService {
       openDealValue: open.reduce((s, d) => s + Number(d.value), 0),
       overdueTaskCount: pending.filter((t) => t.dueDate.getTime() < now.getTime()).length,
     }, now);
-    return { ...lead, deals: lead.deals.map(withNumericValue), score, nextFollowUp: toNextFollowUp(pending[0], now) };
+    return {
+      ...lead,
+      // canOpen / canUpdate: what THIS viewer may do with each linked row (a rep can only open own deals and change own tasks)
+      deals: lead.deals.map((d) => ({ ...withNumericValue(d), canOpen: canAccessOwned(user, d.ownerId) })),
+      tasks: lead.tasks.map((t) => ({ ...t, canUpdate: canAccessOwned(user, t.assigneeId) })),
+      score,
+      nextFollowUp: toNextFollowUp(pending[0], now),
+    };
   }
 
   /**
@@ -404,17 +411,35 @@ export class LeadsService {
         });
       }
       if (updated.ownerId !== existing.ownerId) {
-        // Open automatic tasks (First contact, follow-up) follow the lead to its new owner. Manual tasks stay.
-        const moved = updated.ownerId
-          ? (await tx.task.updateMany({
-              where: { leadId: id, status: TaskStatus.PENDING, source: TaskSource.AUTOMATION, NOT: { assigneeId: updated.ownerId } },
-              data: { assigneeId: updated.ownerId },
-            })).count
-          : 0;
+        const moved = updated.ownerId ? await this.moveOpenWork(tx, id, updated.ownerId) : {};
         await this.notifications.leadAssigned(tx, updated, user.id, moved);
       }
       return updated;
     });
+  }
+
+  /**
+   * The lead has a new owner (a user, not "unassigned"): its open work follows it, in the same transaction,
+   * so one rep does not keep deals and tasks on a lead only another rep can open.
+   *  - open deals (not Won/Lost, not archived) move to the new owner. Won and Lost deals keep their owner (history).
+   *  - pending automatic tasks (First contact, follow-ups) on the lead and on those deals move too. Manual tasks stay.
+   * Returns how many deals and tasks moved (used in the notification).
+   */
+  private async moveOpenWork(tx: Prisma.TransactionClient, leadId: string, newOwnerId: string) {
+    const openDeals = await tx.deal.findMany({
+      where: { leadId, archivedAt: null, stage: OPEN_DEAL_STAGES, NOT: { ownerId: newOwnerId } },
+      select: { id: true },
+    });
+    const dealIds = openDeals.map((d) => d.id);
+    if (dealIds.length) await tx.deal.updateMany({ where: { id: { in: dealIds } }, data: { ownerId: newOwnerId } });
+    const tasks = await tx.task.updateMany({
+      where: {
+        status: TaskStatus.PENDING, source: TaskSource.AUTOMATION, NOT: { assigneeId: newOwnerId },
+        OR: [{ leadId }, ...(dealIds.length ? [{ dealId: { in: dealIds } }] : [])],
+      },
+      data: { assigneeId: newOwnerId },
+    });
+    return { deals: dealIds.length, tasks: tasks.count };
   }
 
   archive(id: string, user: AuthUser) {

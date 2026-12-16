@@ -5,7 +5,7 @@ import { AutomationService } from '../automation/automation.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { pageArgs, paginated } from '../common/dto/pagination.dto';
-import { ownerScope } from '../common/utils/ownership';
+import { canAccessOwned, ownerScope } from '../common/utils/ownership';
 import { assertNotArchived } from '../common/utils/archived';
 import { assertLinksUsable } from '../common/utils/links';
 import { withNumericValue } from '../common/utils/decimal';
@@ -172,6 +172,7 @@ export class DealsService {
       where: { id, ...ownerScope(user) },
       include: {
         ...rowInclude,
+        lead: { select: { id: true, name: true, ownerId: true } },
         contact: { select: { id: true, firstName: true, lastName: true, email: true } },
         history: { orderBy: { changedAt: 'desc' }, include: { changedBy: nameSelect } },
         activities: { orderBy: { createdAt: 'desc' }, include: { author: nameSelect } },
@@ -179,7 +180,12 @@ export class DealsService {
       },
     });
     if (!deal) throw new NotFoundException('Deal not found');
-    return withNumericValue(deal);
+    const { ownerId: leadOwnerId, ...lead } = deal.lead;
+    return {
+      ...withNumericValue(deal),
+      lead: { ...lead, canOpen: canAccessOwned(user, leadOwnerId) }, // a rep may own a deal on someone else's lead
+      tasks: deal.tasks.map((t) => ({ ...t, canUpdate: canAccessOwned(user, t.assigneeId) })),
+    };
   }
 
   /** Admin: any deal. Rep: only their own. Anything else is a 404 (existence is not revealed). */
