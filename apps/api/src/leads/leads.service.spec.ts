@@ -13,6 +13,7 @@ describe('LeadsService business rules', () => {
   beforeEach(() => {
     prisma = {
       leadStatusHistory: { create: jest.fn() },
+      task: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       lead: { create: jest.fn().mockResolvedValue({ id: 'l1' }), update: jest.fn().mockResolvedValue({ id: 'l1' }), findFirst: jest.fn() },
       user: { findUnique: jest.fn() },
       company: { findUnique: jest.fn() },
@@ -79,6 +80,24 @@ describe('LeadsService business rules', () => {
     await service.update('l1', { ownerId: 'u9' }, admin);
     expect(notifications.leadAssigned).toHaveBeenCalledTimes(1);
     expect(notifications.leadAssigned.mock.calls[0][2]).toBe('admin-1');
+  });
+
+  it('moves open automatic tasks to the new owner and reports how many; unassigning moves nothing', async () => {
+    prisma.lead.findFirst.mockResolvedValue({ id: 'l1', ownerId: null, status: 'NEW' });
+    prisma.user.findUnique.mockResolvedValue({ id: 'u9', isActive: true });
+    prisma.lead.update.mockResolvedValue({ id: 'l1', ownerId: 'u9' });
+    prisma.task.updateMany.mockResolvedValue({ count: 2 });
+    await service.update('l1', { ownerId: 'u9' }, admin);
+    expect(prisma.task.updateMany.mock.calls[0][0]).toMatchObject({
+      where: { leadId: 'l1', status: 'PENDING', source: 'AUTOMATION' }, data: { assigneeId: 'u9' },
+    });
+    expect(notifications.leadAssigned.mock.calls[0][3]).toBe(2);
+
+    prisma.task.updateMany.mockClear();
+    prisma.lead.findFirst.mockResolvedValue({ id: 'l1', ownerId: 'u9', status: 'NEW' });
+    prisma.lead.update.mockResolvedValue({ id: 'l1', ownerId: null });
+    await service.update('l1', { ownerId: null }, admin);
+    expect(prisma.task.updateMany).not.toHaveBeenCalled();
   });
 
   it('records a history row on create and only on a real status change', async () => {

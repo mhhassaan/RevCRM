@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { DealStage, Prisma, Role, TaskStatus } from '@prisma/client';
+import { DealStage, Prisma, Role, TaskSource, TaskStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AutomationService } from '../automation/automation.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -400,7 +400,16 @@ export class LeadsService {
           lead: updated, previousStatus: existing.status, newStatus: statusChangedTo, actorId: user.id,
         });
       }
-      if (updated.ownerId !== existing.ownerId) await this.notifications.leadAssigned(tx, updated, user.id);
+      if (updated.ownerId !== existing.ownerId) {
+        // Open automatic tasks (First contact, follow-up) follow the lead to its new owner. Manual tasks stay.
+        const moved = updated.ownerId
+          ? (await tx.task.updateMany({
+              where: { leadId: id, status: TaskStatus.PENDING, source: TaskSource.AUTOMATION, NOT: { assigneeId: updated.ownerId } },
+              data: { assigneeId: updated.ownerId },
+            })).count
+          : 0;
+        await this.notifications.leadAssigned(tx, updated, user.id, moved);
+      }
       return updated;
     });
   }

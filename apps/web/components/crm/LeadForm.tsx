@@ -92,6 +92,7 @@ export function LeadForm({ lead, onSaved, onCancel }: Props) {
           label="Owner"
           value={form.ownerId}
           onChange={set("ownerId")}
+          hint={form.ownerId ? undefined : "Automatic tasks go to you until the lead has an owner."}
           options={[{ value: "", label: "Unassigned" }, ...(users.data ?? []).map((u) => ({ value: u.id, label: u.name }))]}
         />
       )}
