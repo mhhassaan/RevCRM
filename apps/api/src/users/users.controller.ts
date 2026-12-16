@@ -43,10 +43,10 @@ export class UsersController {
 
   @Patch(':id') @Roles(Role.ADMIN)
   @ApiOkResponse()
-  @ApiErrors(403, 404)
-  @ApiOperation({ summary: 'Update name/role (admin)' })
-  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateUserDto) {
-    return this.users.update(id, dto);
+  @ApiErrors(400, 403, 404, 409)
+  @ApiOperation({ summary: 'Update name/role (admin; not your own role; the last active admin cannot be demoted)' })
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateUserDto, @CurrentUser() me: AuthUser) {
+    return this.users.update(id, dto, me.id);
   }
 
   @Patch(':id/status') @Roles(Role.ADMIN)

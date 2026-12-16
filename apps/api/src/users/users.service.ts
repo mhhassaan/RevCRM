@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
@@ -54,8 +54,22 @@ export class UsersService {
     });
   }
 
-  update(id: string, dto: UpdateUserDto) {
-    return this.prisma.user.update({ where: { id }, data: dto, select: publicUserSelect }); // P2025 -> 404
+  /**
+   * Name and role. Role guards: an admin cannot change their own role (so nobody locks themselves
+   * out of administration by accident), and the last active admin can never be demoted.
+   * Records (leads, deals, tasks) stay with the user whatever the role change.
+   */
+  async update(id: string, dto: UpdateUserDto, actingUserId: string) {
+    const target = await this.prisma.user.findUnique({ where: { id }, select: { id: true, role: true, isActive: true } });
+    if (!target) throw new NotFoundException('User not found');
+    if (dto.role && dto.role !== target.role) {
+      if (id === actingUserId) throw new BadRequestException('You cannot change your own role');
+      if (target.role === Role.ADMIN && target.isActive) {
+        const otherAdmins = await this.prisma.user.count({ where: { role: Role.ADMIN, isActive: true, id: { not: id } } });
+        if (otherAdmins === 0) throw new ConflictException('At least one active admin is required');
+      }
+    }
+    return this.prisma.user.update({ where: { id }, data: dto, select: publicUserSelect });
   }
 
   async setStatus(id: string, isActive: boolean, actingUserId: string) {
