@@ -81,6 +81,70 @@
         ]
       }
     },
+    "/api/auth/change-password": {
+      "post": {
+        "operationId": "AuthController_changePassword",
+        "summary": "Change your own password",
+        "description": "Needs the current password (400 when it is wrong). Your other sessions end; this one gets a fresh cookie and carries on. Limited like login.",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "400": {
+            "description": "Validation failed (unknown/invalid fields, bad id, bad query)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, token invalid/expired, or user deactivated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests (rate limit exceeded; see the Retry-After header)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "auth"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "access_token": []
+          }
+        ]
+      }
+    },
     "/api/auth/me": {
       "get": {
         "operationId": "AuthController_me",
@@ -429,6 +493,89 @@
           },
           "409": {
             "description": "Conflict (unique value already exists)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "users"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "access_token": []
+          }
+        ]
+      }
+    },
+    "/api/users/{id}/password": {
+      "patch": {
+        "operationId": "UsersController_resetPassword",
+        "summary": "Reset a user's password (admin; not yourself)",
+        "description": "Their current sessions end and they must sign in with the new password. For your own password use POST /auth/change-password.",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "400": {
+            "description": "Validation failed (unknown/invalid fields, bad id, bad query)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, token invalid/expired, or user deactivated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (wrong role, or not the creator of a shared record)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (also returned for records owned by someone else)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3372,6 +3519,7 @@
       "patch": {
         "operationId": "DealsController_changeStage",
         "summary": "Move the deal to another stage (history row + closedAt + optional note, one transaction)",
+        "description": "The deal row is locked while it changes, so simultaneous moves run one after the other. Sending the stage the deal is already in is a no-op: 200, the deal unchanged, no history row; a note sent with it is saved as a plain note.",
         "parameters": [
           {
             "name": "id",
@@ -3634,12 +3782,13 @@
             "name": "view",
             "required": false,
             "in": "query",
-            "description": "upcoming = PENDING and due now or later; overdue = PENDING and due in the past",
+            "description": "upcoming = PENDING and due now or later; overdue = PENDING and due in the past; open = both of those. These three leave out tasks on an archived lead or deal. all = every task, archived records included.",
             "schema": {
               "default": "all",
               "enum": [
                 "upcoming",
                 "overdue",
+                "open",
                 "all"
               ],
               "type": "string"
@@ -3796,12 +3945,13 @@
             "name": "view",
             "required": false,
             "in": "query",
-            "description": "upcoming = PENDING and due now or later; overdue = PENDING and due in the past",
+            "description": "upcoming = PENDING and due now or later; overdue = PENDING and due in the past; open = both of those. These three leave out tasks on an archived lead or deal. all = every task, archived records included.",
             "schema": {
               "default": "all",
               "enum": [
                 "upcoming",
                 "overdue",
+                "open",
                 "all"
               ],
               "type": "string"
@@ -4195,7 +4345,7 @@
             "name": "from",
             "required": false,
             "in": "query",
-            "description": "Range start (YYYY-MM-DD, UTC). Default: 29 days before `to`",
+            "description": "Range start (YYYY-MM-DD, a day in the workspace time zone). Default: 29 days before `to`",
             "schema": {
               "example": "2025-06-01",
               "type": "string"
@@ -4205,7 +4355,7 @@
             "name": "to",
             "required": false,
             "in": "query",
-            "description": "Range end, inclusive through end of day (YYYY-MM-DD, UTC). Default: today",
+            "description": "Range end, inclusive through end of day (YYYY-MM-DD, a day in the workspace time zone). Default: today",
             "schema": {
               "example": "2025-06-30",
               "type": "string"
@@ -4275,7 +4425,7 @@
             "name": "from",
             "required": false,
             "in": "query",
-            "description": "Range start (YYYY-MM-DD, UTC). Default: 29 days before `to`",
+            "description": "Range start (YYYY-MM-DD, a day in the workspace time zone). Default: 29 days before `to`",
             "schema": {
               "example": "2025-06-01",
               "type": "string"
@@ -4285,7 +4435,7 @@
             "name": "to",
             "required": false,
             "in": "query",
-            "description": "Range end, inclusive through end of day (YYYY-MM-DD, UTC). Default: today",
+            "description": "Range end, inclusive through end of day (YYYY-MM-DD, a day in the workspace time zone). Default: today",
             "schema": {
               "example": "2025-06-30",
               "type": "string"
@@ -4587,6 +4737,26 @@
           "password"
         ]
       },
+      "ChangePasswordDto": {
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "example": "Admin123!"
+          },
+          "newPassword": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 72,
+            "example": "N3w-passw0rd",
+            "description": "Same rules as when a user is created."
+          }
+        },
+        "required": [
+          "currentPassword",
+          "newPassword"
+        ]
+      },
       "CreateUserDto": {
         "type": "object",
         "properties": {
@@ -4601,6 +4771,7 @@
           "password": {
             "type": "string",
             "minLength": 8,
+            "maxLength": 72,
             "example": "Sales123!"
           }
         },
@@ -4624,6 +4795,21 @@
             ]
           }
         }
+      },
+      "ResetPasswordDto": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 72,
+            "example": "Sales123!",
+            "description": "The new password. Same rules as when a user is created."
+          }
+        },
+        "required": [
+          "password"
+        ]
       },
       "UpdateStatusDto": {
         "type": "object",
@@ -5182,7 +5368,7 @@
           "dueDate": {
             "type": "string",
             "example": "2026-12-20T09:00:00.000Z",
-            "description": "ISO 8601 date or date-time"
+            "description": "YYYY-MM-DD or ISO date-time with offset, years 1900-2100"
           },
           "assigneeId": {
             "type": "string",
@@ -5220,7 +5406,7 @@
           "dueDate": {
             "type": "string",
             "example": "2026-12-20T09:00:00.000Z",
-            "description": "ISO 8601 date or date-time"
+            "description": "YYYY-MM-DD or ISO date-time with offset, years 1900-2100"
           },
           "assigneeId": {
             "type": "string",
@@ -5404,7 +5590,7 @@
           },
           "dueToday": {
             "type": "number",
-            "description": "SNAPSHOT: PENDING tasks due today (UTC day)"
+            "description": "SNAPSHOT: PENDING tasks due today (a day in the workspace time zone)"
           },
           "completedInRange": {
             "type": "number",
